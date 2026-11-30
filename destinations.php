@@ -1,7 +1,7 @@
 <?php
 session_start();
 
-// Check user login
+// Check user login.
 if (!isset($_SESSION["user_id"])) {
     header("Location: login.php");
     exit;
@@ -11,17 +11,21 @@ require_once __DIR__ . '/php/db_connection.php';
 
 $user_id = (int) $_SESSION["user_id"];
 
-// Generate CSRF token for favourite forms
-if (empty($_SESSION["csrf_token"])) {
+// Generate a valid CSRF token when necessary.
+if (
+    empty($_SESSION["csrf_token"]) ||
+    !is_string($_SESSION["csrf_token"])
+) {
     $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
 }
 
-// Get notification message
+// Get notification message.
 $message = $_SESSION["favorite_message"] ?? "";
 unset($_SESSION["favorite_message"]);
 
-// Escape HTML output
-function escapeHtml($value) {
+// Escape HTML output.
+function escapeHtml($value)
+{
     return htmlspecialchars(
         (string) ($value ?? ''),
         ENT_QUOTES | ENT_SUBSTITUTE,
@@ -29,7 +33,7 @@ function escapeHtml($value) {
     );
 }
 
-// Read search and state filters
+// Read search and state filters.
 $search = isset($_GET["search"]) && is_string($_GET["search"])
     ? trim($_GET["search"])
     : "";
@@ -38,8 +42,9 @@ $state = isset($_GET["state"]) && is_string($_GET["state"])
     ? trim($_GET["state"])
     : "";
 
-// Escape special LIKE characters
-function escapeLike($value) {
+// Escape special LIKE characters.
+function escapeLike($value)
+{
     return str_replace(
         ['!', '%', '_'],
         ['!!', '!%', '!_'],
@@ -48,7 +53,7 @@ function escapeLike($value) {
 }
 
 try {
-    // Fetch states that have at least one active destination
+    // Fetch states that have at least one active destination.
     $state_sql = "SELECT DISTINCT TRIM(state) AS state
                   FROM destinations
                   WHERE is_active = 1
@@ -59,7 +64,8 @@ try {
     $state_stmt = $conn->query($state_sql);
     $states = $state_stmt->fetchAll(PDO::FETCH_COLUMN);
 
-    // Fetch only active destinations and their favourite status
+    // Fetch only active destinations.
+    // Favourite status belongs to the logged-in user only.
     $sql = "SELECT
                 d.*,
                 EXISTS (
@@ -73,7 +79,7 @@ try {
 
     $params = [$user_id];
 
-    // Search by destination name or state
+    // Search by destination name or state.
     if ($search !== "") {
         $sql .= " AND (
                     d.name LIKE ? ESCAPE '!'
@@ -81,11 +87,12 @@ try {
                   )";
 
         $search_pattern = "%" . escapeLike($search) . "%";
+
         $params[] = $search_pattern;
         $params[] = $search_pattern;
     }
 
-    // Filter by state
+    // Filter by state.
     if ($state !== "") {
         $sql .= " AND TRIM(d.state) = ?";
         $params[] = $state;
@@ -100,6 +107,7 @@ try {
 
 } catch (PDOException $e) {
     error_log($e->getMessage());
+
     http_response_code(500);
     exit("Unable to load destinations.");
 }
@@ -113,8 +121,10 @@ $has_filters = ($search !== "" || $state !== "");
 <head>
     <meta charset="UTF-8">
 
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
 
     <title>Destinations - Bharat Explorer</title>
 
@@ -144,8 +154,8 @@ $has_filters = ($search !== "" || $state !== "");
         }
 
         h2 {
-            text-align: center;
             color: #173b63;
+            text-align: center;
         }
 
         .navigation {
@@ -154,8 +164,6 @@ $has_filters = ($search !== "" || $state !== "");
             gap: 10px;
             margin-bottom: 25px;
         }
-
-        /* Navigation and card buttons */
 
         .back,
         .book-btn,
@@ -184,8 +192,6 @@ $has_filters = ($search !== "" || $state !== "");
         .my-favorites-btn:hover {
             background: #b52a37;
         }
-
-        /* Search and filter section */
 
         .search-panel {
             background: white;
@@ -250,8 +256,6 @@ $has_filters = ($search !== "" || $state !== "");
             color: #526171;
         }
 
-        /* Destination cards */
-
         .grid {
             display: grid;
             grid-template-columns:
@@ -286,8 +290,6 @@ $has_filters = ($search !== "" || $state !== "");
             font-weight: bold;
         }
 
-        /* Book Now, View Reviews and Plan Trip */
-
         .card-actions {
             display: flex;
             flex-wrap: wrap;
@@ -307,8 +309,6 @@ $has_filters = ($search !== "" || $state !== "");
         .reviews-btn:hover {
             background: #102c4b;
         }
-
-        /* Favourites */
 
         .favorite-form {
             margin-top: 12px;
@@ -347,8 +347,6 @@ $has_filters = ($search !== "" || $state !== "");
             margin-top: 12px;
         }
 
-        /* Messages */
-
         .message {
             background: #e8f1ff;
             color: #173b63;
@@ -370,8 +368,6 @@ $has_filters = ($search !== "" || $state !== "");
         .empty-message h3 {
             color: #173b63;
         }
-
-        /* Responsive design */
 
         @media (max-width: 800px) {
             .search-form {
@@ -406,7 +402,6 @@ $has_filters = ($search !== "" || $state !== "");
 <main class="container">
 
     <!-- Navigation -->
-
     <div class="navigation">
         <a href="dashboard.php" class="back">
             Back to Dashboard
@@ -418,23 +413,23 @@ $has_filters = ($search !== "" || $state !== "");
     </div>
 
     <!-- Notification -->
-
     <?php if ($message !== ""): ?>
         <div class="message" role="status">
-            <?php echo escapeHtml($message); ?>
+            <?= escapeHtml($message) ?>
         </div>
     <?php endif; ?>
 
     <h2>Popular Tourist Destinations</h2>
 
     <!-- Search and State Filter -->
-
     <section class="search-panel" aria-label="Filter destinations">
 
-        <form action="destinations.php"
-              method="GET"
-              class="search-form"
-              role="search">
+        <form
+            action="destinations.php"
+            method="GET"
+            class="search-form"
+            role="search"
+        >
 
             <div class="form-group">
                 <label for="search">Search Destination</label>
@@ -444,7 +439,7 @@ $has_filters = ($search !== "" || $state !== "");
                     id="search"
                     name="search"
                     placeholder="Enter destination or state"
-                    value="<?php echo escapeHtml($search); ?>"
+                    value="<?= escapeHtml($search) ?>"
                 >
             </div>
 
@@ -456,16 +451,15 @@ $has_filters = ($search !== "" || $state !== "");
 
                     <?php foreach ($states as $state_name): ?>
                         <option
-                            value="<?php echo escapeHtml($state_name); ?>"
-                            <?php
-                                if ($state === (string) $state_name) {
-                                    echo 'selected';
-                                }
-                            ?>
+                            value="<?= escapeHtml($state_name) ?>"
+                            <?= $state === (string) $state_name
+                                ? 'selected'
+                                : '' ?>
                         >
-                            <?php echo escapeHtml($state_name); ?>
+                            <?= escapeHtml($state_name) ?>
                         </option>
                     <?php endforeach; ?>
+
                 </select>
             </div>
 
@@ -481,19 +475,14 @@ $has_filters = ($search !== "" || $state !== "");
     </section>
 
     <!-- Result Count -->
-
     <p class="result-count" role="status">
-        <?php echo $result_count; ?>
-
-        <?php
-            echo $result_count === 1
-                ? 'destination found'
-                : 'destinations found';
-        ?>
+        <?= $result_count ?>
+        <?= $result_count === 1
+            ? 'destination found'
+            : 'destinations found' ?>
     </p>
 
     <!-- Destination Results -->
-
     <?php if ($result_count > 0): ?>
 
         <div class="grid">
@@ -503,63 +492,47 @@ $has_filters = ($search !== "" || $state !== "");
                 <article class="card">
 
                     <!-- Destination Image -->
-
                     <img
-                        src="images/<?php
-                            echo rawurlencode(
-                                (string) ($destination['image'] ?? '')
-                            );
-                        ?>"
-                        alt="<?php
-                            echo escapeHtml($destination['name']);
-                        ?>"
+                        src="images/<?= rawurlencode(
+                            (string) ($destination['image'] ?? '')
+                        ) ?>"
+                        alt="<?= escapeHtml($destination['name']) ?>"
                         loading="lazy"
                     >
 
                     <div class="content">
 
                         <h3>
-                            <?php echo escapeHtml($destination['name']); ?>
+                            <?= escapeHtml($destination['name']) ?>
                         </h3>
 
                         <p class="state">
-                            <?php echo escapeHtml($destination['state']); ?>
+                            <?= escapeHtml($destination['state']) ?>
                         </p>
 
                         <p>
-                            <?php
-                                echo escapeHtml(
-                                    $destination['description']
-                                );
-                            ?>
+                            <?= escapeHtml($destination['description']) ?>
                         </p>
 
                         <!-- Booking, Reviews and Trip Planner -->
-
                         <div class="card-actions">
 
                             <a
-                                href="booking.php?destination_id=<?php
-                                    echo (int) $destination['id'];
-                                ?>"
+                                href="booking.php?destination_id=<?= (int) $destination['id'] ?>"
                                 class="book-btn"
                             >
                                 Book Now
                             </a>
 
                             <a
-                                href="reviews.php?destination_id=<?php
-                                    echo (int) $destination['id'];
-                                ?>"
+                                href="reviews.php?destination_id=<?= (int) $destination['id'] ?>"
                                 class="reviews-btn"
                             >
                                 View Reviews
                             </a>
 
                             <a
-                                href="trip_planner.php?destination_id=<?php
-                                    echo (int) $destination['id'];
-                                ?>"
+                                href="trip_planner.php?destination_id=<?= (int) $destination['id'] ?>"
                                 class="book-btn"
                             >
                                 Plan Trip
@@ -568,10 +541,12 @@ $has_filters = ($search !== "" || $state !== "");
                         </div>
 
                         <!-- Favourite Status -->
-
                         <?php if ((int) $destination['is_favorite'] === 1): ?>
 
-                            <a href="my_favorites.php" class="saved-btn">
+                            <a
+                                href="my_favorites.php"
+                                class="saved-btn"
+                            >
                                 ✓ Added to Favourites
                             </a>
 
@@ -582,25 +557,25 @@ $has_filters = ($search !== "" || $state !== "");
                                 method="POST"
                                 class="favorite-form"
                             >
+
                                 <input
                                     type="hidden"
                                     name="destination_id"
-                                    value="<?php
-                                        echo (int) $destination['id'];
-                                    ?>"
+                                    value="<?= (int) $destination['id'] ?>"
                                 >
 
                                 <input
                                     type="hidden"
                                     name="csrf_token"
-                                    value="<?php
-                                        echo escapeHtml(
-                                            $_SESSION['csrf_token']
-                                        );
-                                    ?>"
+                                    value="<?= escapeHtml(
+                                        $_SESSION['csrf_token']
+                                    ) ?>"
                                 >
 
-                                <button type="submit" class="favorite-btn">
+                                <button
+                                    type="submit"
+                                    class="favorite-btn"
+                                >
                                     ♡ Add to Favourites
                                 </button>
 
