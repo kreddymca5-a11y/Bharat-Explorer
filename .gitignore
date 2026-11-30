@@ -1,0 +1,26 @@
+# Local database configuration
+/php/db_connection.php
+
+# Database exports and backups
+*.sql
+!/database/schema.sql
+*.sql.gz
+*.zip
+*.bak
+
+# Local secrets and configuration
+.env
+.env.*
+!.env.example
+
+# Editor and system files
+.vscode/
+Thumbs.db
+.DS_Store
+/icons-backup.txt
+# Photos uploaded during testing
+/images/18d8ac2a47a51f54515f05550e5cb48c.jpg
+/images/45c69ae8bb38a87a9cfdee033052d57e.jpg
+/images/5d61c35cd86eefc82cd9e1ce3f3b1c82.jpg
+# Destination photos - publication permission not yet verified
+/images/*.jpg
