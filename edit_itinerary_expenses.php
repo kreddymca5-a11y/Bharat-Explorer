@@ -26,7 +26,7 @@ function stopRequest(string $message, int $status): void
     exit(escapeHtml($message));
 }
 
-// Validate an expense for a MySQL DECIMAL(10,2) column.
+// Validate an individual expense amount.
 function validateAmount($value): ?string
 {
     if (!is_string($value)) {
@@ -42,7 +42,7 @@ function validateAmount($value): ?string
         return null;
     }
 
-    // Accept 0 through 99999999.99, with at most 2 decimal places.
+    // Allow non-negative amounts with up to two decimal places.
     if (!preg_match('/^\d{1,8}(?:\.\d{1,2})?$/D', $value)) {
         throw new InvalidArgumentException(
             'Enter a non-negative amount with no more than two decimal places.'
@@ -51,17 +51,37 @@ function validateAmount($value): ?string
 
     $parts = explode('.', $value, 2);
 
-    return $parts[0] . '.' . str_pad(
+    $whole = (int)$parts[0];
+
+    $fraction = (int)str_pad(
         $parts[1] ?? '',
         2,
         '0'
+    );
+
+    // Convert rupees to integer paise.
+    $paise = ($whole * 100) + $fraction;
+
+    // Maximum individual expense: Rs. 1 crore.
+    if ($paise > 1000000000) {
+        throw new InvalidArgumentException(
+            'Expense amount cannot exceed Rs. 1 crore.'
+        );
+    }
+
+    // Return a normalized decimal value for MySQL.
+    return intdiv($paise, 100) . '.' . str_pad(
+        (string)($paise % 100),
+        2,
+        '0',
+        STR_PAD_LEFT
     );
 }
 
 // Format a database amount for display.
 function formatMoney($amount): string
 {
-    return '₹' . number_format((float)$amount, 2);
+    return "\u{20B9}" . number_format((float)$amount, 2);
 }
 
 $userId = (int)$_SESSION['user_id'];
@@ -93,8 +113,11 @@ if (!in_array($method, ['GET', 'POST'], true)) {
 
 // Validate CSRF protection before processing a save request.
 if ($method === 'POST') {
+
     $token = $_POST['csrf_token'] ?? null;
-    $expectedToken = $_SESSION['edit_itinerary_csrf'] ?? null;
+
+    $expectedToken =
+        $_SESSION['edit_itinerary_csrf'] ?? null;
 
     if (
         !is_string($token) ||
@@ -114,6 +137,7 @@ $itinerary = null;
 $days = [];
 
 try {
+
     $conn->setAttribute(
         PDO::ATTR_ERRMODE,
         PDO::ERRMODE_EXCEPTION
@@ -144,16 +168,24 @@ try {
     }
 
     $stmt = $conn->prepare($sql);
-    $stmt->execute([$itineraryId, $userId]);
+
+    $stmt->execute([
+        $itineraryId,
+        $userId
+    ]);
 
     $itinerary = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$itinerary) {
+
         if ($conn->inTransaction()) {
             $conn->rollBack();
         }
 
-        stopRequest('Itinerary not found.', 404);
+        stopRequest(
+            'Itinerary not found.',
+            404
+        );
     }
 
     // Load only the days belonging to the verified itinerary.
@@ -169,11 +201,13 @@ try {
     }
 
     $stmt = $conn->prepare($sql);
+
     $stmt->execute([$itineraryId]);
 
     $days = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     if (!$days) {
+
         if ($conn->inTransaction()) {
             $conn->rollBack();
         }
@@ -186,10 +220,13 @@ try {
 
     // Process the submitted expense form.
     if ($method === 'POST') {
+
         $submitted = $_POST['expenses'] ?? null;
+
         $validated = [];
 
         try {
+
             // The submitted days must match the saved days.
             if (
                 !is_array($submitted) ||
@@ -201,7 +238,9 @@ try {
             }
 
             foreach ($days as $day) {
+
                 $dayId = (int)$day['id'];
+
                 $values = $submitted[$dayId] ?? null;
 
                 if (
@@ -214,6 +253,7 @@ try {
                 }
 
                 foreach ($fields as $field => $label) {
+
                     if (!array_key_exists($field, $values)) {
                         throw new InvalidArgumentException(
                             'An expense field is missing.'
@@ -226,10 +266,12 @@ try {
             }
 
         } catch (InvalidArgumentException $e) {
+
             $error = $e->getMessage();
         }
 
         if ($error === '') {
+
             /*
              * Restrict every update to both the day ID and
              * the itinerary whose ownership was verified.
@@ -247,6 +289,7 @@ try {
             ');
 
             foreach ($validated as $dayId => $amounts) {
+
                 $update->execute([
                     $amounts['hotel_estimate'],
                     $amounts['food_estimate'],
@@ -268,14 +311,17 @@ try {
                 true,
                 303
             );
+
             exit;
 
         } else {
+
             // No database changes are kept if validation fails.
             $conn->rollBack();
 
             // Preserve submitted values so the user can correct them.
             foreach ($days as &$day) {
+
                 $dayId = (int)$day['id'];
 
                 $values = is_array($submitted)
@@ -283,6 +329,7 @@ try {
                     : [];
 
                 foreach ($fields as $field => $label) {
+
                     if (
                         is_array($values) &&
                         isset($values[$field]) &&
@@ -298,6 +345,7 @@ try {
     }
 
 } catch (Throwable $e) {
+
     if ($conn->inTransaction()) {
         $conn->rollBack();
     }
@@ -312,6 +360,7 @@ try {
 
 // Create a CSRF token for the edit form.
 if (empty($_SESSION['edit_itinerary_csrf'])) {
+
     $_SESSION['edit_itinerary_csrf'] =
         bin2hex(random_bytes(32));
 }
@@ -319,7 +368,9 @@ if (empty($_SESSION['edit_itinerary_csrf'])) {
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
+
     <meta charset="UTF-8">
 
     <meta
@@ -330,6 +381,7 @@ if (empty($_SESSION['edit_itinerary_csrf'])) {
     <title>Edit Saved Expenses - Bharat Explorer</title>
 
     <style>
+
         * {
             box-sizing: border-box;
         }
@@ -437,14 +489,19 @@ if (empty($_SESSION['edit_itinerary_csrf'])) {
             line-height: 1.5;
             color: #52606d;
         }
+
     </style>
+
 </head>
 
 <body>
 
 <header>
+
     <h1>Edit Saved Expenses</h1>
+
     <p>Bharat Explorer</p>
+
 </header>
 
 <main class="container">
@@ -465,8 +522,11 @@ if (empty($_SESSION['edit_itinerary_csrf'])) {
 
         <p>
             Original Planned Budget:
+
             <strong>
-                <?= formatMoney($itinerary['total_budget']) ?>
+                <?= formatMoney(
+                    $itinerary['total_budget']
+                ) ?>
             </strong>
         </p>
 
@@ -476,12 +536,20 @@ if (empty($_SESSION['edit_itinerary_csrf'])) {
             Your original travel budget will not change.
         </p>
 
+        <p class="note">
+            Each individual expense must be between
+            &#8377;0 and &#8377;1,00,00,000,
+            with a maximum of two decimal places.
+        </p>
+
     </section>
 
     <?php if ($error !== ''): ?>
 
         <p class="error" role="alert">
+
             <?= escapeHtml($error) ?>
+
         </p>
 
     <?php endif; ?>
@@ -512,8 +580,11 @@ if (empty($_SESSION['edit_itinerary_csrf'])) {
                     <?php foreach ($fields as $field => $label): ?>
 
                         <?php
+
                         $dayId = (int)$day['id'];
+
                         $inputId = $field . '_' . $dayId;
+
                         ?>
 
                         <div>
@@ -521,14 +592,14 @@ if (empty($_SESSION['edit_itinerary_csrf'])) {
                             <label
                                 for="<?= escapeHtml($inputId) ?>"
                             >
-                                <?= escapeHtml($label) ?> (₹)
+                                <?= escapeHtml($label) ?> (&#8377;)
                             </label>
 
                             <input
                                 id="<?= escapeHtml($inputId) ?>"
                                 type="number"
                                 min="0"
-                                max="99999999.99"
+                                max="10000000"
                                 step="0.01"
                                 name="expenses[<?= $dayId ?>][<?= escapeHtml($field) ?>]"
                                 value="<?= escapeHtml($day[$field]) ?>"
@@ -564,4 +635,5 @@ if (empty($_SESSION['edit_itinerary_csrf'])) {
 </main>
 
 </body>
+
 </html>
