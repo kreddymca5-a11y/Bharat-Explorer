@@ -1,5 +1,7 @@
-
 <?php
+
+declare(strict_types=1);
+
 session_start();
 
 // Redirect users who are not logged in.
@@ -11,6 +13,12 @@ if (!isset($_SESSION['user_id'])) {
 $user_id = (int) $_SESSION['user_id'];
 $user_name = $_SESSION['user_name'] ?? 'Traveler';
 
+if ($user_id < 1) {
+    header('Location: login.php');
+    exit;
+}
+
+// Safely display HTML content.
 function escapeHtml($value): string
 {
     return htmlspecialchars(
@@ -20,12 +28,24 @@ function escapeHtml($value): string
     );
 }
 
-// Load unread notifications for the logged-in user.
+
+/* =========================================
+   DASHBOARD STATISTICS
+========================================= */
+
 $unread_count = null;
+$saved_itinerary_count = null;
 
 try {
+
     require_once __DIR__ . '/php/db_connection.php';
 
+    $conn->setAttribute(
+        PDO::ATTR_ERRMODE,
+        PDO::ERRMODE_EXCEPTION
+    );
+
+    // Load unread notifications.
     $stmt = $conn->prepare(
         'SELECT COUNT(*)
          FROM notifications
@@ -39,14 +59,77 @@ try {
 
     $unread_count = (int) $stmt->fetchColumn();
 
+    // Count the current user's saved itineraries.
+    $stmt = $conn->prepare(
+        'SELECT COUNT(*)
+         FROM saved_itineraries
+         WHERE user_id = :user_id'
+    );
+
+    $stmt->execute([
+        'user_id' => $user_id
+    ]);
+
+    $saved_itinerary_count = (int) $stmt->fetchColumn();
+
 } catch (PDOException $e) {
+
     error_log(
-        'Dashboard notification count: ' . $e->getMessage()
+        'Dashboard statistics: ' . $e->getMessage()
     );
 }
 
-// Dashboard features.
+
+/* =========================================
+   INTELLIGENT TRAVEL PLANNING FEATURES
+========================================= */
+
+$smartCards = [
+
+    [
+        'icon' => "\u{1F916}",
+        'title' => 'AI Travel Recommendations',
+        'description' => 'Discover suitable tourist destinations based on your total budget, travel duration, number of travellers and personal interests.',
+        'url' => 'ai_recommendations.php',
+        'button' => 'Get AI Recommendations',
+        'style' => 'ai-recommendation-button'
+    ],
+
+    [
+        'icon' => "\u{1F5D3}\u{FE0F}",
+        'title' => 'Intelligent Itinerary Generator',
+        'description' => 'Generate personalized day-by-day travel plans with morning, afternoon and evening activities based on your interests and budget.',
+        'url' => 'itinerary.php',
+        'button' => 'Generate Intelligent Itinerary',
+        'style' => 'itinerary-button'
+    ],
+
+    [
+        'icon' => "\u{1F4B0}",
+        'title' => 'Smart Budget Planner',
+        'description' => 'Automatically distribute your travel budget across accommodation, food, transport and sightseeing. Review daily estimates and adjust expenses.',
+        'url' => 'itinerary.php',
+        'button' => 'Plan Your Budget',
+        'style' => 'budget-button'
+    ],
+
+    [
+        'icon' => "\u{1F4BE}",
+        'title' => 'Saved Itineraries',
+        'description' => 'Access your saved travel plans, traveller counts, daily activities and expense estimates. Edit expenses or print your itinerary.',
+        'url' => 'saved_itineraries.php',
+        'button' => 'View Saved Itineraries',
+        'style' => 'expense-button'
+    ]
+];
+
+
+/* =========================================
+   GENERAL TOURISM FEATURES
+========================================= */
+
 $cards = [
+
     [
         'icon' => "\u{1F30D}",
         'title' => 'Explore Destinations',
@@ -55,6 +138,7 @@ $cards = [
         'button' => 'Explore Now',
         'style' => ''
     ],
+
     [
         'icon' => "\u{1F4C5}",
         'title' => 'Book Destination',
@@ -63,6 +147,7 @@ $cards = [
         'button' => 'Book Now',
         'style' => ''
     ],
+
     [
         'icon' => "\u{1F4CB}",
         'title' => 'My Bookings',
@@ -71,6 +156,7 @@ $cards = [
         'button' => 'View Bookings',
         'style' => ''
     ],
+
     [
         'icon' => "\u{1F3E8}",
         'title' => 'Explore Hotels',
@@ -79,6 +165,7 @@ $cards = [
         'button' => 'Explore Hotels',
         'style' => ''
     ],
+
     [
         'icon' => "\u{2764}\u{FE0F}",
         'title' => 'My Favourites',
@@ -87,6 +174,7 @@ $cards = [
         'button' => 'View Favourites',
         'style' => 'favorite-button'
     ],
+
     [
         'icon' => "\u{1F5FA}\u{FE0F}",
         'title' => 'Smart Trip Planner',
@@ -95,6 +183,7 @@ $cards = [
         'button' => 'Plan Your Trip',
         'style' => ''
     ],
+
     [
         'icon' => "\u{1F9F3}",
         'title' => 'My Trips',
@@ -103,14 +192,16 @@ $cards = [
         'button' => 'View My Trips',
         'style' => ''
     ],
+
     [
-        'icon' => "\u{1F4B0}",
+        'icon' => "\u{1F4B3}",
         'title' => 'Trip Expense Tracker',
-        'description' => 'Track travel expenses, manage your budget, monitor remaining funds and visualize spending.',
+        'description' => 'Track actual travel expenses, manage your budget, monitor remaining funds and visualize spending.',
         'url' => 'trip_expenses.php',
         'button' => 'Manage Expenses',
         'style' => 'expense-button'
     ],
+
     [
         'icon' => "\u{1F4CD}",
         'title' => 'Interactive Destination Map',
@@ -119,6 +210,7 @@ $cards = [
         'button' => 'Explore Map',
         'style' => 'map-button'
     ],
+
     [
         'icon' => "\u{2728}",
         'title' => 'Smart Recommendations',
@@ -128,32 +220,6 @@ $cards = [
         'style' => 'recommendation-button'
     ],
 
-    // NEW: AI Travel Recommendations.
-    [
-        'icon' => "\u{1F916}",
-        'title' => 'AI Travel Recommendations',
-        'description' => 'Discover personalized destinations based on your total budget, trip duration, number of travellers and travel interests.',
-        'url' => 'ai_recommendations.php',
-        'button' => 'Get AI Recommendations',
-        'style' => 'ai-recommendation-button'
-    ],
-
-    [
-        'icon' => "\u{1F5D3}\u{FE0F}",
-        'title' => 'Smart Travel Itinerary',
-        'description' => 'Generate day-by-day travel itineraries, plan sightseeing activities and calculate your budget.',
-        'url' => 'itinerary.php',
-        'button' => 'Generate Itinerary',
-        'style' => 'itinerary-button'
-    ],
-    [
-        'icon' => "\u{1F4BE}",
-        'title' => 'Saved Itineraries',
-        'description' => 'View saved day-by-day itineraries, check planned activities and review or edit daily expenses.',
-        'url' => 'saved_itineraries.php',
-        'button' => 'View Saved Itineraries',
-        'style' => 'expense-button'
-    ],
     [
         'icon' => "\u{1F326}\u{FE0F}",
         'title' => 'Live Weather Information',
@@ -163,6 +229,7 @@ $cards = [
         'style' => 'weather-button'
     ]
 ];
+
 ?>
 
 <!DOCTYPE html>
@@ -172,12 +239,18 @@ $cards = [
 
     <meta charset="UTF-8">
 
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
 
     <title>Dashboard - Bharat Explorer</title>
 
     <style>
+
+        /* =====================================
+           GENERAL DESIGN
+        ===================================== */
 
         * {
             box-sizing: border-box;
@@ -186,8 +259,19 @@ $cards = [
         body {
             font-family: Arial, sans-serif;
             background: #f2f5f9;
+            color: #263238;
             margin: 0;
         }
+
+        h2,
+        h3 {
+            color: #173b63;
+        }
+
+
+        /* =====================================
+           HEADER
+        ===================================== */
 
         header {
             background: #173b63;
@@ -196,7 +280,7 @@ $cards = [
         }
 
         .header-inner {
-            max-width: 1200px;
+            max-width: 1300px;
             margin: auto;
         }
 
@@ -212,7 +296,7 @@ $cards = [
             align-items: center;
             gap: 7px;
             padding: 9px 14px;
-            border: 1px solid rgba(255, 255, 255, 0.6);
+            border: 1px solid rgba(255,255,255,0.6);
             border-radius: 7px;
             color: white;
             text-decoration: none;
@@ -246,35 +330,149 @@ $cards = [
 
         .header-brand h1 {
             margin: 14px 0 10px;
+            font-size: 36px;
         }
 
         .header-brand p {
             margin-bottom: 0;
         }
 
+
+        /* =====================================
+           MAIN CONTAINER
+        ===================================== */
+
         .container {
-            max-width: 1200px;
-            margin: 40px auto;
+            max-width: 1300px;
+            margin: 35px auto;
             padding: 20px;
         }
+
+
+        /* =====================================
+           WELCOME SECTION
+        ===================================== */
 
         .welcome {
             background: white;
             padding: 30px;
             border-radius: 12px;
             text-align: center;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
             margin-bottom: 30px;
         }
 
-        h2 {
-            color: #173b63;
+        .welcome h2 {
+            margin-top: 0;
+            font-size: 28px;
         }
+
+        .welcome p {
+            color: #555;
+            line-height: 1.6;
+        }
+
+
+        /* =====================================
+           QUICK STATISTICS
+        ===================================== */
+
+        .quick-stats {
+            display: grid;
+            grid-template-columns:
+                repeat(auto-fit, minmax(min(100%,220px),1fr));
+            gap: 20px;
+            margin-bottom: 35px;
+        }
+
+        .stat-card {
+            background: white;
+            border-radius: 12px;
+            padding: 22px;
+            text-align: center;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.07);
+        }
+
+        .stat-card h3 {
+            margin: 8px 0;
+            font-size: 16px;
+        }
+
+        .stat-number {
+            color: #1769aa;
+            font-size: 32px;
+            font-weight: bold;
+            margin: 12px 0;
+        }
+
+        .stat-link {
+            color: #1769aa;
+            font-size: 14px;
+            text-decoration: none;
+            font-weight: bold;
+        }
+
+        .stat-link:hover {
+            text-decoration: underline;
+        }
+
+
+        /* =====================================
+           SECTION HEADINGS
+        ===================================== */
+
+        .section-heading {
+            margin: 35px 0 20px;
+        }
+
+        .section-heading h2 {
+            margin: 0 0 10px;
+            font-size: 25px;
+        }
+
+        .section-heading p {
+            margin: 0;
+            color: #555;
+            line-height: 1.6;
+        }
+
+
+        /* =====================================
+           SMART TRAVEL PLANNING SECTION
+        ===================================== */
+
+        .smart-section {
+            background: #eaf1fa;
+            border: 1px solid #d7e3f2;
+            border-radius: 14px;
+            padding: 25px;
+            margin-bottom: 40px;
+        }
+
+        .smart-section .section-heading {
+            margin-top: 0;
+        }
+
+        .smart-grid {
+            display: grid;
+            grid-template-columns:
+                repeat(auto-fit, minmax(min(100%,250px),1fr));
+            gap: 20px;
+        }
+
+        .smart-card {
+            border-top: 4px solid #1769aa;
+        }
+
+
+        /* =====================================
+           GENERAL FEATURE CARDS
+        ===================================== */
 
         .grid {
             display: grid;
             grid-template-columns:
-                repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+                repeat(auto-fit, minmax(min(100%,250px),1fr));
             gap: 25px;
         }
 
@@ -283,7 +481,7 @@ $cards = [
             padding: 30px 20px;
             border-radius: 12px;
             text-align: center;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
             transition: transform 0.3s;
             display: flex;
             flex-direction: column;
@@ -302,6 +500,7 @@ $cards = [
         .card h3 {
             color: #173b63;
             margin: 10px 0;
+            font-size: 20px;
         }
 
         .card p {
@@ -311,18 +510,31 @@ $cards = [
             flex-grow: 1;
         }
 
+
+        /* =====================================
+           BUTTONS
+        ===================================== */
+
         .button {
             display: inline-block;
-            padding: 12px 25px;
+            padding: 12px 20px;
             background: #1769aa;
             color: white;
             text-decoration: none;
             border-radius: 6px;
             font-weight: bold;
+            font-size: 14px;
+            line-height: 1.5;
         }
 
         .button:hover {
             filter: brightness(0.88);
+        }
+
+        .button:focus-visible,
+        .stat-link:focus-visible {
+            outline: 3px solid #1769aa;
+            outline-offset: 4px;
         }
 
         .favorite-button,
@@ -347,7 +559,6 @@ $cards = [
             background: #00897b;
         }
 
-        /* NEW: AI recommendation button */
         .ai-recommendation-button {
             background: linear-gradient(
                 135deg,
@@ -360,13 +571,38 @@ $cards = [
             background: #00838f;
         }
 
+        .budget-button {
+            background: #198754;
+        }
+
         .weather-button {
             background: #0284c7;
         }
 
+
+        /* =====================================
+           INFORMATION NOTE
+        ===================================== */
+
+        .planning-note {
+            background: white;
+            border-left: 4px solid #1769aa;
+            padding: 15px 18px;
+            border-radius: 6px;
+            margin-top: 22px;
+            color: #455a64;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+
+        /* =====================================
+           LOGOUT AND FOOTER
+        ===================================== */
+
         .logout-section {
             text-align: center;
-            margin-top: 35px;
+            margin-top: 40px;
         }
 
         footer {
@@ -376,6 +612,11 @@ $cards = [
             padding: 20px;
             margin-top: 40px;
         }
+
+
+        /* =====================================
+           RESPONSIVE DESIGN
+        ===================================== */
 
         @media (max-width: 600px) {
 
@@ -396,13 +637,43 @@ $cards = [
                 padding: 20px;
             }
 
-            .grid {
+            .welcome h2 {
+                font-size: 23px;
+            }
+
+            .smart-section {
+                padding: 15px;
+            }
+
+            .grid,
+            .smart-grid {
                 grid-template-columns: 1fr;
                 gap: 20px;
             }
 
             .card {
                 padding: 25px 15px;
+            }
+
+            .button {
+                width: 100%;
+                text-align: center;
+            }
+
+            .section-heading h2 {
+                font-size: 22px;
+            }
+
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            .card {
+                transition: none;
+            }
+
+            .card:hover {
+                transform: none;
             }
         }
 
@@ -412,32 +683,51 @@ $cards = [
 
 <body>
 
+
+<!-- =========================================
+     HEADER
+========================================= -->
+
 <header>
 
     <div class="header-inner">
 
-        <nav class="header-actions"
-             aria-label="Account navigation">
+        <nav
+            class="header-actions"
+            aria-label="Account navigation"
+        >
+
+            <!-- NOTIFICATIONS -->
 
             <a
                 href="notifications.php"
                 class="header-link"
 
-                <?php if ($unread_count !== null && $unread_count > 0): ?>
+                <?php if (
+                    $unread_count !== null &&
+                    $unread_count > 0
+                ): ?>
 
                     aria-label="Notifications, <?= $unread_count ?> unread"
 
                 <?php endif; ?>
             >
 
-                <span aria-hidden="true">&#128276;</span>
+                <span aria-hidden="true">
+                    &#128276;
+                </span>
 
                 Notifications
 
-                <?php if ($unread_count !== null && $unread_count > 0): ?>
+                <?php if (
+                    $unread_count !== null &&
+                    $unread_count > 0
+                ): ?>
 
-                    <span class="notification-count"
-                          aria-hidden="true">
+                    <span
+                        class="notification-count"
+                        aria-hidden="true"
+                    >
 
                         <?= $unread_count ?>
 
@@ -447,10 +737,17 @@ $cards = [
 
             </a>
 
-            <a href="settings.php"
-               class="header-link">
 
-                <span aria-hidden="true">&#9881;&#65039;</span>
+            <!-- SETTINGS -->
+
+            <a
+                href="settings.php"
+                class="header-link"
+            >
+
+                <span aria-hidden="true">
+                    &#9881;&#65039;
+                </span>
 
                 Settings
 
@@ -458,11 +755,14 @@ $cards = [
 
         </nav>
 
+
         <div class="header-brand">
 
             <h1>Bharat Explorer</h1>
 
-            <p>Discover the Beauty of India</p>
+            <p>
+                Discover the Beauty of India
+            </p>
 
         </div>
 
@@ -470,60 +770,313 @@ $cards = [
 
 </header>
 
+
 <main class="container">
+
+
+    <!-- =====================================
+         WELCOME SECTION
+    ===================================== -->
 
     <section class="welcome">
 
         <h2>
+
             Welcome, <?= escapeHtml($user_name) ?>!
+
         </h2>
 
         <p>
-            Explore India, discover destinations
+
+            Explore India, discover destinations,
+            generate intelligent travel itineraries
             and plan your next adventure.
+
         </p>
 
     </section>
 
-    <div class="grid">
 
-        <?php foreach ($cards as $card): ?>
+    <!-- =====================================
+         QUICK STATISTICS
+    ===================================== -->
 
-            <div class="card">
+    <section
+        class="quick-stats"
+        aria-label="Account overview"
+    >
 
-                <div class="icon" aria-hidden="true">
+        <div class="stat-card">
 
-                    <?= escapeHtml($card['icon']) ?>
+            <h3>
+                📋 Saved Itineraries
+            </h3>
 
-                </div>
+            <div class="stat-number">
 
-                <h3>
-                    <?= escapeHtml($card['title']) ?>
-                </h3>
-
-                <p>
-                    <?= escapeHtml($card['description']) ?>
-                </p>
-
-                <a
-                    href="<?= escapeHtml($card['url']) ?>"
-                    class="button <?= escapeHtml($card['style']) ?>"
-                >
-
-                    <?= escapeHtml($card['button']) ?>
-
-                </a>
+                <?= $saved_itinerary_count === null
+                    ? 'Unavailable'
+                    : $saved_itinerary_count ?>
 
             </div>
 
-        <?php endforeach; ?>
+            <a
+                href="saved_itineraries.php"
+                class="stat-link"
+            >
 
-    </div>
+                View Saved Plans
+
+            </a>
+
+        </div>
+
+
+        <div class="stat-card">
+
+            <h3>
+                🔔 Unread Notifications
+            </h3>
+
+            <div class="stat-number">
+
+                <?= $unread_count === null
+                    ? 'Unavailable'
+                    : $unread_count ?>
+
+            </div>
+
+            <a
+                href="notifications.php"
+                class="stat-link"
+            >
+
+                View Notifications
+
+            </a>
+
+        </div>
+
+
+        <div class="stat-card">
+
+            <h3>
+                ✨ Smart Planning Tools
+            </h3>
+
+            <div class="stat-number">
+
+                <?= count($smartCards) ?>
+
+            </div>
+
+            <a
+                href="#smart-planning"
+                class="stat-link"
+            >
+
+                Explore Planning Tools
+
+            </a>
+
+        </div>
+
+    </section>
+
+
+    <!-- =====================================
+         INTELLIGENT TRAVEL PLANNING
+    ===================================== -->
+
+    <section
+        class="smart-section"
+        id="smart-planning"
+    >
+
+        <div class="section-heading">
+
+            <h2>
+                🤖 Smart & Intelligent Travel Planning
+            </h2>
+
+            <p>
+
+                Discover personalized destinations,
+                generate daily itineraries and
+                manage your estimated travel budget.
+
+            </p>
+
+        </div>
+
+
+        <div class="smart-grid">
+
+            <?php foreach ($smartCards as $card): ?>
+
+                <article class="card smart-card">
+
+                    <div
+                        class="icon"
+                        aria-hidden="true"
+                    >
+
+                        <?= escapeHtml($card['icon']) ?>
+
+                    </div>
+
+
+                    <h3>
+
+                        <?= escapeHtml($card['title']) ?>
+
+                    </h3>
+
+
+                    <p>
+
+                        <?= escapeHtml(
+                            $card['description']
+                        ) ?>
+
+                    </p>
+
+
+                    <a
+
+                        href="<?= escapeHtml(
+                            $card['url']
+                        ) ?>"
+
+                        class="button <?= escapeHtml(
+                            $card['style']
+                        ) ?>"
+
+                    >
+
+                        <?= escapeHtml(
+                            $card['button']
+                        ) ?>
+
+                    </a>
+
+                </article>
+
+            <?php endforeach; ?>
+
+        </div>
+
+
+        <div class="planning-note">
+
+            <strong>Planning information:</strong>
+
+            Intelligent recommendations and itineraries
+            use rule-based algorithms.
+
+            Budget amounts are planning estimates,
+            not verified prices or actual expenses.
+
+            Use the Trip Expense Tracker to record
+            your actual travel spending.
+
+        </div>
+
+    </section>
+
+
+    <!-- =====================================
+         GENERAL TOURISM FEATURES
+    ===================================== -->
+
+    <section>
+
+        <div class="section-heading">
+
+            <h2>
+                🌍 Explore & Manage Your Travel
+            </h2>
+
+            <p>
+
+                Discover destinations, book trips,
+                explore hotels and manage your
+                travel experience.
+
+            </p>
+
+        </div>
+
+
+        <div class="grid">
+
+            <?php foreach ($cards as $card): ?>
+
+                <article class="card">
+
+                    <div
+                        class="icon"
+                        aria-hidden="true"
+                    >
+
+                        <?= escapeHtml($card['icon']) ?>
+
+                    </div>
+
+
+                    <h3>
+
+                        <?= escapeHtml($card['title']) ?>
+
+                    </h3>
+
+
+                    <p>
+
+                        <?= escapeHtml(
+                            $card['description']
+                        ) ?>
+
+                    </p>
+
+
+                    <a
+
+                        href="<?= escapeHtml(
+                            $card['url']
+                        ) ?>"
+
+                        class="button <?= escapeHtml(
+                            $card['style']
+                        ) ?>"
+
+                    >
+
+                        <?= escapeHtml(
+                            $card['button']
+                        ) ?>
+
+                    </a>
+
+                </article>
+
+            <?php endforeach; ?>
+
+        </div>
+
+    </section>
+
+
+    <!-- =====================================
+         LOGOUT
+    ===================================== -->
 
     <div class="logout-section">
 
-        <a href="logout.php"
-           class="button logout-button">
+        <a
+            href="logout.php"
+            class="button logout-button"
+        >
 
             Logout
 
@@ -533,11 +1086,19 @@ $cards = [
 
 </main>
 
+
+<!-- =========================================
+     FOOTER
+========================================= -->
+
 <footer>
 
     <p>
+
         &copy; <?= date('Y') ?>
+
         Bharat Explorer | Explore Incredible India
+
     </p>
 
 </footer>
