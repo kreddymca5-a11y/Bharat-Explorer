@@ -18,6 +18,48 @@ function escapeHtml($value): string
     );
 }
 
+// Display missing text values clearly.
+function displayText($value): string
+{
+    $value = trim((string) ($value ?? ""));
+
+    return $value !== ""
+        ? $value
+        : "Not set";
+}
+
+// Format destination costs.
+function displayCost($value): string
+{
+    if ($value === null || $value === "") {
+        return "Not set";
+    }
+
+    if (
+        !is_numeric($value) ||
+        !is_finite((float) $value) ||
+        (float) $value < 0
+    ) {
+        return "Invalid cost";
+    }
+
+    return "₹" . number_format(
+        (float) $value,
+        2
+    );
+}
+
+// Supported AI recommendation categories.
+$allowedCategories = [
+    "Beach",
+    "Historical",
+    "Nature",
+    "Religious",
+    "Hill Station",
+    "Adventure",
+    "Wildlife"
+];
+
 // CSRF token for destination Archive/Restore requests.
 if (
     empty($_SESSION["destination_status_csrf"]) ||
@@ -33,6 +75,7 @@ $error = "";
 
 // Read the message set by update_destination_status.php.
 $flash = $_SESSION["destination_status_message"] ?? "";
+
 unset($_SESSION["destination_status_message"]);
 
 if (is_string($flash)) {
@@ -40,6 +83,7 @@ if (is_string($flash)) {
 }
 
 try {
+
     $conn->setAttribute(
         PDO::ATTR_ERRMODE,
         PDO::ERRMODE_EXCEPTION
@@ -47,22 +91,36 @@ try {
 
     // Admins can see active and archived records.
     $stmt = $conn->query(
-        "SELECT id, name, state, description, image, is_active
+        "SELECT
+            id,
+            name,
+            state,
+            description,
+            image,
+            category,
+            estimated_cost,
+            daily_cost_per_person,
+            best_season,
+            is_active
          FROM destinations
          ORDER BY id ASC"
     );
 
-    $destinations = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $destinations = $stmt->fetchAll(
+        PDO::FETCH_ASSOC
+    );
 
 } catch (PDOException $e) {
 
     error_log(
-        "Admin destinations error: " . $e->getMessage()
+        "Admin destinations error: " .
+        $e->getMessage()
     );
 
     http_response_code(500);
 
-    $error = "Unable to load destinations. Please try again later.";
+    $error =
+        "Unable to load destinations. Please try again later.";
 }
 
 // Retain compatibility with the existing Edit handler.
@@ -71,16 +129,24 @@ if (
     $message === "" &&
     isset($_GET["updated"])
 ) {
-    $message = "Destination updated successfully!";
+    $message =
+        "Destination updated successfully!";
 }
 
 if ($error === "" && isset($_GET["error"])) {
 
     $errors = [
-        "invalid"  => "Invalid destination ID.",
-        "notfound" => "Destination not found.",
-        "booked"   => "Cannot delete a destination with existing bookings.",
-        "database" => "A database error occurred."
+        "invalid" =>
+            "Invalid destination ID.",
+
+        "notfound" =>
+            "Destination not found.",
+
+        "booked" =>
+            "Cannot delete a destination with existing bookings.",
+
+        "database" =>
+            "A database error occurred."
     ];
 
     $error_code = $_GET["error"];
@@ -95,6 +161,7 @@ if ($error === "" && isset($_GET["error"])) {
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
 
     <meta charset="UTF-8">
@@ -169,8 +236,6 @@ if ($error === "" && isset($_GET["error"])) {
             background: #12558b;
         }
 
-        /* Add Destination button */
-
         .add {
             background: #198754;
             color: white;
@@ -190,6 +255,7 @@ if ($error === "" && isset($_GET["error"])) {
                     auto-fit,
                     minmax(min(260px, 100%), 1fr)
                 );
+
             gap: 25px;
             margin-top: 30px;
         }
@@ -199,6 +265,9 @@ if ($error === "" && isset($_GET["error"])) {
             border-radius: 12px;
             overflow: hidden;
             box-shadow: 0 4px 12px rgba(0,0,0,.1);
+
+            display: flex;
+            flex-direction: column;
         }
 
         .card img {
@@ -210,11 +279,21 @@ if ($error === "" && isset($_GET["error"])) {
 
         .content {
             padding: 20px;
+
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+        }
+
+        .content h3 {
+            margin-top: 8px;
+            overflow-wrap: anywhere;
         }
 
         .state {
             color: #1769aa;
             font-weight: bold;
+            overflow-wrap: anywhere;
         }
 
         .destination-id {
@@ -225,18 +304,117 @@ if ($error === "" && isset($_GET["error"])) {
         .description {
             color: #333;
             white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            line-height: 1.5;
         }
 
         .status {
             font-size: 14px;
         }
 
+        .active-status {
+            color: #176b35;
+            font-weight: bold;
+        }
+
+        .archived-status {
+            color: #854d0e;
+            font-weight: bold;
+        }
+
+        /* Recommendation details */
+
+        .recommendation-details {
+            background: #f2f6fb;
+            padding: 14px;
+            margin-top: 10px;
+            margin-bottom: 15px;
+            border-radius: 8px;
+            border: 1px solid #dce5ef;
+        }
+
+        .recommendation-details h4 {
+            margin: 0 0 12px;
+            color: #173b63;
+            font-size: 15px;
+        }
+
+        .detail-row {
+            margin-bottom: 12px;
+            font-size: 14px;
+            line-height: 1.5;
+            overflow-wrap: anywhere;
+        }
+
+        .detail-row:last-child {
+            margin-bottom: 0;
+        }
+
+        .detail-label {
+            display: block;
+            font-size: 12px;
+            font-weight: bold;
+            color: #526174;
+        }
+
+        .detail-value {
+            display: block;
+            margin-top: 3px;
+            color: #173b63;
+        }
+
+        .cost-value {
+            font-size: 17px;
+            font-weight: bold;
+            color: #1769aa;
+        }
+
+        /* Recommendation eligibility */
+
+        .eligibility {
+            margin-top: 12px;
+            padding: 10px;
+            border-radius: 6px;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .eligible {
+            background: #e8f5e9;
+            color: #176b35;
+            border: 1px solid #c6e6cb;
+        }
+
+        .not-eligible {
+            background: #fff4df;
+            color: #854d0e;
+            border: 1px solid #f1d9ad;
+        }
+
+        .eligibility strong {
+            display: block;
+            margin-bottom: 4px;
+        }
+
+        .information {
+            background: #edf4fc;
+            border-left: 4px solid #1769aa;
+            padding: 16px;
+            border-radius: 6px;
+            font-size: 14px;
+            line-height: 1.6;
+            margin-top: 20px;
+        }
+
+        /* Destination action buttons */
+
         .actions {
             display: flex;
             flex-wrap: wrap;
             align-items: center;
             gap: 10px;
-            margin-top: 20px;
+            margin-top: auto;
+            padding-top: 15px;
         }
 
         .actions form {
@@ -264,7 +442,7 @@ if ($error === "" && isset($_GET["error"])) {
         }
 
         .message {
-            color: #173b63;
+            color: #176b35;
             font-weight: bold;
         }
 
@@ -295,6 +473,10 @@ if ($error === "" && isset($_GET["error"])) {
                 text-align: center;
             }
 
+            .content {
+                padding: 18px;
+            }
+
         }
 
     </style>
@@ -318,11 +500,15 @@ if ($error === "" && isset($_GET["error"])) {
     <div class="top-actions">
 
         <a href="dashboard.php" class="back">
+
             Back to Admin Dashboard
+
         </a>
 
         <a href="add_destination.php" class="add">
+
             + Add Destination
+
         </a>
 
     </div>
@@ -332,7 +518,9 @@ if ($error === "" && isset($_GET["error"])) {
     <?php if ($message !== ""): ?>
 
         <p class="message" role="status">
+
             <?= escapeHtml($message) ?>
+
         </p>
 
     <?php endif; ?>
@@ -340,17 +528,59 @@ if ($error === "" && isset($_GET["error"])) {
     <?php if ($error !== ""): ?>
 
         <p class="error" role="alert">
+
             <?= escapeHtml($error) ?>
+
         </p>
 
     <?php endif; ?>
+
+    <div class="information">
+
+        <strong>Travel Recommendation Management</strong>
+
+        <p>
+
+            Estimated cost per person is used by the
+            existing Smart Recommendations module.
+
+        </p>
+
+        <p>
+
+            Daily cost per person is used by the
+            AI Travel Recommendations module to calculate
+            estimated trip expenses based on the number
+            of days and travellers.
+
+        </p>
+
+        <p>
+
+            Active destinations with a supported category
+            and positive daily cost are eligible for
+            recommendation matching. Actual inclusion
+            depends on the traveller's budget and interests.
+
+        </p>
+
+        <p>
+
+            All costs are approximate estimates,
+            not live travel prices.
+
+        </p>
+
+    </div>
 
     <?php if (empty($destinations)): ?>
 
         <?php if ($error === ""): ?>
 
             <p class="empty">
+
                 No destinations found.
+
             </p>
 
         <?php endif; ?>
@@ -376,19 +606,88 @@ if ($error === "" && isset($_GET["error"])) {
                     (string) ($destination["image"] ?? "")
                 );
 
+                $category = (string) (
+                    $destination["category"] ?? ""
+                );
+
+                $estimated_cost =
+                    $destination["estimated_cost"] ?? null;
+
+                $daily_cost =
+                    $destination["daily_cost_per_person"] ?? null;
+
+                $best_season =
+                    $destination["best_season"] ?? null;
+
                 $display_name = $name !== ""
                     ? $name
                     : "Destination #" . $id;
+
+                // Check whether the image is a local file.
+                $has_image =
+                    $image !== "" &&
+                    $image !== "." &&
+                    $image !== ".." &&
+                    !str_contains($image, "/") &&
+                    !str_contains($image, "\\") &&
+                    !str_contains($image, "\0") &&
+                    is_file(
+                        __DIR__ . "/../images/" . $image
+                    );
+
+                // Check supported category.
+                $valid_category = in_array(
+                    $category,
+                    $allowedCategories,
+                    true
+                );
+
+                // Check daily cost.
+                $valid_daily_cost =
+                    $daily_cost !== null &&
+                    is_numeric($daily_cost) &&
+                    is_finite((float) $daily_cost) &&
+                    (float) $daily_cost > 0;
+
+                // Determine recommendation data eligibility.
+                $eligible =
+                    $is_active &&
+                    $valid_category &&
+                    $valid_daily_cost;
+
+                $eligibility_reasons = [];
+
+                if (!$is_active) {
+
+                    $eligibility_reasons[] =
+                        "Destination is archived.";
+                }
+
+                if (!$valid_category) {
+
+                    $eligibility_reasons[] =
+                        "Supported category is not set.";
+                }
+
+                if (!$valid_daily_cost) {
+
+                    $eligibility_reasons[] =
+                        "Valid daily cost is not set.";
+                }
 
                 ?>
 
                 <article class="card">
 
-                    <?php if ($image !== ""): ?>
+                    <?php if ($has_image): ?>
 
                         <img
-                            src="../images/<?= escapeHtml(rawurlencode($image)) ?>"
-                            alt="<?= escapeHtml($display_name) ?>"
+                            src="../images/<?= escapeHtml(
+                                rawurlencode($image)
+                            ) ?>"
+                            alt="<?= escapeHtml(
+                                $display_name
+                            ) ?>"
                             loading="lazy"
                         >
 
@@ -397,31 +696,179 @@ if ($error === "" && isset($_GET["error"])) {
                     <div class="content">
 
                         <p class="destination-id">
+
                             ID: <?= $id ?>
+
                         </p>
 
                         <h3>
+
                             <?= escapeHtml($display_name) ?>
+
                         </h3>
 
                         <p class="state">
-                            <?= escapeHtml($destination["state"]) ?>
+
+                            <?= escapeHtml(
+                                displayText(
+                                    $destination["state"]
+                                )
+                            ) ?>
+
                         </p>
 
                         <p class="status">
 
                             <strong>Status:</strong>
 
-                            <?= $is_active ? "Active" : "Archived" ?>
+                            <span class="<?= $is_active
+                                ? "active-status"
+                                : "archived-status" ?>">
 
-                        <p class="description"><?= escapeHtml($destination["description"]) ?></p>
+                                <?= $is_active
+                                    ? "Active"
+                                    : "Archived" ?>
+
+                            </span>
+
+                        </p>
+
+                        <p class="description"><?= escapeHtml(
+                            $destination["description"]
+                        ) ?></p>
+
+                        <!-- Recommendation details -->
+
+                        <section class="recommendation-details">
+
+                            <h4>Recommendation Details</h4>
+
+                            <div class="detail-row">
+
+                                <span class="detail-label">
+
+                                    Category
+
+                                </span>
+
+                                <span class="detail-value">
+
+                                    <?= escapeHtml(
+                                        displayText($category)
+                                    ) ?>
+
+                                </span>
+
+                            </div>
+
+                            <div class="detail-row">
+
+                                <span class="detail-label">
+
+                                    Estimated Cost Per Person
+
+                                </span>
+
+                                <span class="detail-value cost-value">
+
+                                    <?= escapeHtml(
+                                        displayCost(
+                                            $estimated_cost
+                                        )
+                                    ) ?>
+
+                                </span>
+
+                            </div>
+
+                            <div class="detail-row">
+
+                                <span class="detail-label">
+
+                                    Daily Cost Per Person
+
+                                </span>
+
+                                <span class="detail-value cost-value">
+
+                                    <?= escapeHtml(
+                                        displayCost($daily_cost)
+                                    ) ?>
+
+                                </span>
+
+                            </div>
+
+                            <div class="detail-row">
+
+                                <span class="detail-label">
+
+                                    Best Season to Visit
+
+                                </span>
+
+                                <span class="detail-value">
+
+                                    <?= escapeHtml(
+                                        displayText(
+                                            $best_season
+                                        )
+                                    ) ?>
+
+                                </span>
+
+                            </div>
+
+                            <?php if ($eligible): ?>
+
+                                <div class="eligibility eligible">
+
+                                    <strong>
+
+                                        Recommendation Ready
+
+                                    </strong>
+
+                                    Eligible for AI recommendation
+                                    matching, subject to the
+                                    traveller's preferences and budget.
+
+                                </div>
+
+                            <?php else: ?>
+
+                                <div class="eligibility not-eligible">
+
+                                    <strong>
+
+                                        Not Recommendation Ready
+
+                                    </strong>
+
+                                    <?= escapeHtml(
+                                        implode(
+                                            " ",
+                                            $eligibility_reasons
+                                        )
+                                    ) ?>
+
+                                </div>
+
+                            <?php endif; ?>
+
+                        </section>
+
+                        <!-- Existing destination actions -->
+
                         <div class="actions">
 
                             <a
                                 class="edit"
                                 href="edit_destination.php?id=<?= $id ?>"
                             >
+
                                 Edit
+
                             </a>
 
                             <form
@@ -433,7 +880,9 @@ if ($error === "" && isset($_GET["error"])) {
                                 <input
                                     type="hidden"
                                     name="csrf_token"
-                                    value="<?= escapeHtml($_SESSION["destination_status_csrf"]) ?>"
+                                    value="<?= escapeHtml(
+                                        $_SESSION["destination_status_csrf"]
+                                    ) ?>"
                                 >
 
                                 <input
@@ -445,14 +894,22 @@ if ($error === "" && isset($_GET["error"])) {
                                 <input
                                     type="hidden"
                                     name="action"
-                                    value="<?= $is_active ? "archive" : "restore" ?>"
+                                    value="<?= $is_active
+                                        ? "archive"
+                                        : "restore" ?>"
                                 >
 
                                 <button
                                     type="submit"
-                                    class="status-btn <?= $is_active ? "archive" : "restore" ?>"
+                                    class="status-btn <?= $is_active
+                                        ? "archive"
+                                        : "restore" ?>"
                                 >
-                                    <?= $is_active ? "Archive" : "Restore" ?>
+
+                                    <?= $is_active
+                                        ? "Archive"
+                                        : "Restore" ?>
+
                                 </button>
 
                             </form>
@@ -472,4 +929,5 @@ if ($error === "" && isset($_GET["error"])) {
 </main>
 
 </body>
+
 </html>

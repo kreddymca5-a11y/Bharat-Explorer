@@ -1,3 +1,4 @@
+
 <?php
 session_start();
 
@@ -19,8 +20,7 @@ function escapeHtml($value): string
     );
 }
 
-// Load the unread notification count for this user only.
-// null means the count could not be loaded; it is not treated as zero.
+// Load unread notifications for the logged-in user.
 $unread_count = null;
 
 try {
@@ -38,14 +38,17 @@ try {
     ]);
 
     $unread_count = (int) $stmt->fetchColumn();
+
 } catch (PDOException $e) {
-    error_log('Dashboard notification count: ' . $e->getMessage());
+    error_log(
+        'Dashboard notification count: ' . $e->getMessage()
+    );
 }
 
-// Existing dashboard features.
+// Dashboard features.
 $cards = [
     [
-        'icon' => '🌍',
+        'icon' => "\u{1F30D}",
         'title' => 'Explore Destinations',
         'description' => 'Discover beautiful tourist places, historical monuments and natural attractions.',
         'url' => 'destinations.php',
@@ -53,7 +56,7 @@ $cards = [
         'style' => ''
     ],
     [
-        'icon' => '📅',
+        'icon' => "\u{1F4C5}",
         'title' => 'Book Destination',
         'description' => 'Plan your journey and book your preferred tourist destination.',
         'url' => 'booking.php',
@@ -61,7 +64,7 @@ $cards = [
         'style' => ''
     ],
     [
-        'icon' => '📋',
+        'icon' => "\u{1F4CB}",
         'title' => 'My Bookings',
         'description' => 'View and manage your existing destination bookings.',
         'url' => 'my_bookings.php',
@@ -69,7 +72,7 @@ $cards = [
         'style' => ''
     ],
     [
-        'icon' => '🏨',
+        'icon' => "\u{1F3E8}",
         'title' => 'Explore Hotels',
         'description' => 'Discover hotels and filter accommodation according to your budget.',
         'url' => 'php/hotels.php',
@@ -77,7 +80,7 @@ $cards = [
         'style' => ''
     ],
     [
-        'icon' => '❤️',
+        'icon' => "\u{2764}\u{FE0F}",
         'title' => 'My Favourites',
         'description' => 'View and manage your saved favourite tourist destinations.',
         'url' => 'my_favorites.php',
@@ -85,7 +88,7 @@ $cards = [
         'style' => 'favorite-button'
     ],
     [
-        'icon' => '🗺️',
+        'icon' => "\u{1F5FA}\u{FE0F}",
         'title' => 'Smart Trip Planner',
         'description' => 'Create personalized travel plans, select destinations and dates, and estimate your trip budget.',
         'url' => 'trip_planner.php',
@@ -93,7 +96,7 @@ $cards = [
         'style' => ''
     ],
     [
-        'icon' => '🧳',
+        'icon' => "\u{1F9F3}",
         'title' => 'My Trips',
         'description' => 'View and manage your saved trip plans, travel duration, budget details and trip status.',
         'url' => 'my_trips.php',
@@ -101,7 +104,7 @@ $cards = [
         'style' => ''
     ],
     [
-        'icon' => '💰',
+        'icon' => "\u{1F4B0}",
         'title' => 'Trip Expense Tracker',
         'description' => 'Track travel expenses, manage your budget, monitor remaining funds and visualize spending.',
         'url' => 'trip_expenses.php',
@@ -109,15 +112,7 @@ $cards = [
         'style' => 'expense-button'
     ],
     [
-        'icon' => '⭐',
-        'title' => 'Ratings & Reviews',
-        'description' => 'Share your travel experiences, rate tourist destinations and discover traveller reviews.',
-        'url' => 'reviews.php',
-        'button' => 'View Reviews',
-        'style' => 'review-button'
-    ],
-    [
-        'icon' => '📍',
+        'icon' => "\u{1F4CD}",
         'title' => 'Interactive Destination Map',
         'description' => 'Explore destinations across India using an interactive map, search locations and get directions.',
         'url' => 'destination_map.php',
@@ -125,15 +120,26 @@ $cards = [
         'style' => 'map-button'
     ],
     [
-        'icon' => '✨',
+        'icon' => "\u{2728}",
         'title' => 'Smart Recommendations',
         'description' => 'Discover personalized tourist destinations based on your budget, interests and preferred state.',
         'url' => 'recommendations.php',
         'button' => 'Get Recommendations',
         'style' => 'recommendation-button'
     ],
+
+    // NEW: AI Travel Recommendations.
     [
-        'icon' => '🗓️',
+        'icon' => "\u{1F916}",
+        'title' => 'AI Travel Recommendations',
+        'description' => 'Discover personalized destinations based on your total budget, trip duration, number of travellers and travel interests.',
+        'url' => 'ai_recommendations.php',
+        'button' => 'Get AI Recommendations',
+        'style' => 'ai-recommendation-button'
+    ],
+
+    [
+        'icon' => "\u{1F5D3}\u{FE0F}",
         'title' => 'Smart Travel Itinerary',
         'description' => 'Generate day-by-day travel itineraries, plan sightseeing activities and calculate your budget.',
         'url' => 'itinerary.php',
@@ -141,7 +147,7 @@ $cards = [
         'style' => 'itinerary-button'
     ],
     [
-        'icon' => '💾',
+        'icon' => "\u{1F4BE}",
         'title' => 'Saved Itineraries',
         'description' => 'View saved day-by-day itineraries, check planned activities and review or edit daily expenses.',
         'url' => 'saved_itineraries.php',
@@ -149,7 +155,7 @@ $cards = [
         'style' => 'expense-button'
     ],
     [
-        'icon' => '🌦️',
+        'icon' => "\u{1F326}\u{FE0F}",
         'title' => 'Live Weather Information',
         'description' => 'Check current weather, temperature, humidity, rain probability, forecasts and travel suggestions.',
         'url' => 'weather.php',
@@ -158,15 +164,21 @@ $cards = [
     ]
 ];
 ?>
+
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
+
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
 
     <title>Dashboard - Bharat Explorer</title>
 
     <style>
+
         * {
             box-sizing: border-box;
         }
@@ -335,6 +347,15 @@ $cards = [
             background: #00897b;
         }
 
+        /* NEW: AI recommendation button */
+        .ai-recommendation-button {
+            background: linear-gradient(
+                135deg,
+                #173b63,
+                #6f42c1
+            );
+        }
+
         .itinerary-button {
             background: #00838f;
         }
@@ -357,6 +378,7 @@ $cards = [
         }
 
         @media (max-width: 600px) {
+
             header {
                 padding: 15px 15px 25px;
             }
@@ -383,94 +405,143 @@ $cards = [
                 padding: 25px 15px;
             }
         }
+
     </style>
+
 </head>
+
 <body>
 
 <header>
+
     <div class="header-inner">
 
-        <nav class="header-actions" aria-label="Account navigation">
+        <nav class="header-actions"
+             aria-label="Account navigation">
 
             <a
                 href="notifications.php"
                 class="header-link"
+
                 <?php if ($unread_count !== null && $unread_count > 0): ?>
+
                     aria-label="Notifications, <?= $unread_count ?> unread"
+
                 <?php endif; ?>
             >
-                <span aria-hidden="true">🔔</span>
+
+                <span aria-hidden="true">&#128276;</span>
+
                 Notifications
 
                 <?php if ($unread_count !== null && $unread_count > 0): ?>
-                    <span class="notification-count" aria-hidden="true">
+
+                    <span class="notification-count"
+                          aria-hidden="true">
+
                         <?= $unread_count ?>
+
                     </span>
+
                 <?php endif; ?>
+
             </a>
 
-            <a href="settings.php" class="header-link">
-                <span aria-hidden="true">⚙️</span>
+            <a href="settings.php"
+               class="header-link">
+
+                <span aria-hidden="true">&#9881;&#65039;</span>
+
                 Settings
+
             </a>
 
         </nav>
 
         <div class="header-brand">
+
             <h1>Bharat Explorer</h1>
+
             <p>Discover the Beauty of India</p>
+
         </div>
 
     </div>
+
 </header>
 
 <main class="container">
 
     <section class="welcome">
-        <h2>Welcome, <?= escapeHtml($user_name) ?>!</h2>
+
+        <h2>
+            Welcome, <?= escapeHtml($user_name) ?>!
+        </h2>
+
         <p>
             Explore India, discover destinations
             and plan your next adventure.
         </p>
+
     </section>
 
     <div class="grid">
+
         <?php foreach ($cards as $card): ?>
+
             <div class="card">
 
                 <div class="icon" aria-hidden="true">
+
                     <?= escapeHtml($card['icon']) ?>
+
                 </div>
 
-                <h3><?= escapeHtml($card['title']) ?></h3>
+                <h3>
+                    <?= escapeHtml($card['title']) ?>
+                </h3>
 
-                <p><?= escapeHtml($card['description']) ?></p>
+                <p>
+                    <?= escapeHtml($card['description']) ?>
+                </p>
 
                 <a
                     href="<?= escapeHtml($card['url']) ?>"
                     class="button <?= escapeHtml($card['style']) ?>"
                 >
+
                     <?= escapeHtml($card['button']) ?>
+
                 </a>
 
             </div>
+
         <?php endforeach; ?>
+
     </div>
 
     <div class="logout-section">
-        <a href="logout.php" class="button logout-button">
+
+        <a href="logout.php"
+           class="button logout-button">
+
             Logout
+
         </a>
+
     </div>
 
 </main>
 
 <footer>
+
     <p>
         &copy; <?= date('Y') ?>
         Bharat Explorer | Explore Incredible India
     </p>
+
 </footer>
 
 </body>
+
 </html>
