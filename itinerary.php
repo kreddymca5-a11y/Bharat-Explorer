@@ -1,4 +1,7 @@
 <?php
+
+declare(strict_types=1);
+
 session_start();
 
 /* =========================================
@@ -11,6 +14,8 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 require_once __DIR__ . '/php/db_connection.php';
+require_once __DIR__ . '/php/itinerary_engine.php';
+require_once __DIR__ . '/php/budget_engine.php';
 
 
 /* =========================================
@@ -31,6 +36,11 @@ function formatPaise(int $paise): string
     return number_format($paise / 100, 2);
 }
 
+function decimalPaise(int $paise): string
+{
+    return number_format($paise / 100, 2, '.', '');
+}
+
 function rupeesToPaise($value): ?int
 {
     if (!is_string($value)) {
@@ -45,370 +55,234 @@ function rupeesToPaise($value): ?int
 
     $parts = explode('.', $value, 2);
 
-    $rupees = (int)$parts[0];
-
-    $decimal = (int)str_pad(
-        $parts[1] ?? '',
-        2,
-        '0'
-    );
-
-    return ($rupees * 100) + $decimal;
+    return ((int)$parts[0] * 100)
+        + (int)str_pad($parts[1] ?? '', 2, '0');
 }
 
 
 /* =========================================
-   EXACT DAILY BUDGET ALLOCATION
-========================================= */
-
-function allocateDailyBudgets(
-    int $totalPaise,
-    int $days
-): array {
-
-    $base = intdiv($totalPaise, $days);
-
-    $extra = $totalPaise % $days;
-
-    $result = [];
-
-    for ($i = 0; $i < $days; $i++) {
-
-        $result[] = $base + ($i < $extra ? 1 : 0);
-
-    }
-
-    return $result;
-}
-
-
-/* =========================================
-   CATEGORY BUDGET ALLOCATION
-========================================= */
-
-function allocateCategories(
-    int $totalPaise,
-    array $percentages
-): array {
-
-    $result = [];
-    $remainders = [];
-
-    $allocated = 0;
-
-    foreach ($percentages as $key => $percentage) {
-
-        $weighted = $totalPaise * $percentage;
-
-        $result[$key] = intdiv($weighted, 100);
-
-        $remainders[$key] = $weighted % 100;
-
-        $allocated += $result[$key];
-
-    }
-
-    arsort($remainders, SORT_NUMERIC);
-
-    $remaining = $totalPaise - $allocated;
-
-    foreach (array_keys($remainders) as $key) {
-
-        if ($remaining === 0) {
-            break;
-        }
-
-        $result[$key]++;
-
-        $remaining--;
-
-    }
-
-    return $result;
-}
-
-
-/* =========================================
-   DESTINATION ACTIVITIES
+   DESTINATION FALLBACK ACTIVITIES
 ========================================= */
 
 $activities = [
 
     'Taj Mahal' => [
-
         [
             'Visit Taj Mahal',
             'Explore Agra Fort',
             'Enjoy Mehtab Bagh sunset'
         ],
-
         [
             'Visit Itmad-ud-Daulah',
             'Explore local markets',
             'Enjoy Mughlai cuisine'
         ],
-
         [
             'Visit Fatehpur Sikri',
             'Explore historical sites',
             'Relax at your hotel'
         ]
-
     ],
 
-
     'Mysore Palace' => [
-
         [
             'Visit Mysore Palace',
             'Explore Mysore Zoo',
             'Visit Devaraja Market'
         ],
-
         [
             'Visit Chamundi Hills',
             'Explore St. Philomena Church',
             'Visit Brindavan Gardens'
         ],
-
         [
             'Explore Jaganmohan Palace',
             'Shop for Mysore silk',
             'Enjoy Karnataka food'
         ]
-
     ],
 
-
     'Hampi' => [
-
         [
             'Visit Virupaksha Temple',
             'Explore Hampi Bazaar',
             'Watch sunset at Hemakuta Hill'
         ],
-
         [
             'Visit Vittala Temple',
             'See the Stone Chariot',
             'Visit Lotus Mahal'
         ],
-
         [
             'Explore Royal Enclosure',
             'Visit Elephant Stables',
             'Relax near Tungabhadra River'
         ]
-
     ],
 
-
     'Goa Beaches' => [
-
         [
             'Visit Calangute Beach',
             'Explore Baga Beach',
             'Enjoy beachside dining'
         ],
-
         [
             'Visit Fort Aguada',
             'Explore Anjuna Beach',
             'Watch sunset at Vagator Beach'
         ],
-
         [
             'Visit Basilica of Bom Jesus',
             'Explore Panaji',
             'Enjoy Goan cuisine'
         ],
-
         [
             'Explore Candolim Beach',
             'Visit Sinquerim Beach',
             'Enjoy a relaxed evening in Candolim'
         ],
-
         [
             'Visit Chapora Fort',
             'Explore the Assagao area',
             'Visit a local cafe or restaurant'
         ],
-
         [
             'Visit Colva Beach',
             'Explore Benaulim Beach',
             'Enjoy a quiet evening in South Goa'
         ]
-
     ],
 
-
     'Kerala Backwaters' => [
-
         [
             'Explore Alleppey',
             'Enjoy a houseboat cruise',
             'Watch sunset over the backwaters'
         ],
-
         [
             'Visit Kumarakom',
             'Explore local villages',
             'Enjoy Kerala cuisine'
         ],
-
         [
             'Visit local markets',
             'Explore nearby beaches',
             'Relax at your accommodation'
         ]
-
     ],
 
-
     'Jaipur' => [
-
         [
             'Visit Amber Fort',
             'Explore City Palace',
             'Visit Hawa Mahal'
         ],
-
         [
             'Visit Jantar Mantar',
             'Explore Albert Hall Museum',
             'Shop at Johari Bazaar'
         ],
-
         [
             'Visit Nahargarh Fort',
             'Explore Jaigarh Fort',
             'Enjoy Rajasthani cuisine'
         ]
-
     ],
 
-
     'Golden Temple' => [
-
         [
             'Visit Golden Temple',
             'Participate in Langar',
             'Explore Heritage Street'
         ],
-
         [
             'Visit Jallianwala Bagh',
             'Explore Partition Museum',
             'Visit Attari border ceremony if scheduled'
         ],
-
         [
             'Visit Durgiana Temple',
             'Explore local markets',
             'Enjoy Punjabi cuisine'
         ]
-
     ],
 
-
     'India Gate' => [
-
         [
             'Visit India Gate',
             'Explore National Museum',
             'Visit Connaught Place'
         ],
-
         [
             'Visit Red Fort',
             'Explore Chandni Chowk',
             'Visit Jama Masjid'
         ],
-
         [
             'Visit Qutub Minar',
             'Explore Lotus Temple',
             'Visit Lodhi Garden'
         ]
-
     ],
 
-
     'Ooty' => [
-
         [
             'Visit Botanical Garden',
             'Explore Ooty Lake',
             'Visit Rose Garden'
         ],
-
         [
             'Visit Doddabetta Peak',
             'Explore Tea Museum',
             'Enjoy local tea'
         ],
-
         [
             'Explore Coonoor',
             'Visit Sim’s Park',
             'Enjoy mountain views'
         ]
-
     ],
 
-
     'Charminar' => [
-
         [
             'Visit Charminar',
             'Explore Mecca Masjid',
             'Shop at Laad Bazaar'
         ],
-
         [
             'Visit Golconda Fort',
             'Explore Qutb Shahi Tombs',
             'Enjoy Hyderabadi biryani'
         ],
-
         [
             'Visit Salar Jung Museum',
             'Explore Chowmahalla Palace',
             'Visit Hussain Sagar Lake'
         ]
-
     ],
 
-
     'Mangalore' => [
-
         [
             'Visit Panambur Beach',
             'Explore Kadri Temple',
             'Watch sunset at Tannirbhavi Beach'
         ],
-
         [
             'Visit St. Aloysius Chapel',
             'Explore Pilikula Nisargadhama',
             'Enjoy coastal Karnataka cuisine'
         ],
-
         [
             'Visit Mangaladevi Temple',
             'Explore local markets',
             'Relax at the beach'
         ]
-
     ]
-
 ];
 
 
 /* =========================================
-   FLEXIBLE ACTIVITIES FOR ADDITIONAL DAYS
+   FLEXIBLE FALLBACK ACTIVITIES
 ========================================= */
 
 $flexibleActivities = [
@@ -418,171 +292,147 @@ $flexibleActivities = [
         'Allow time for travel and lunch',
         'Keep the evening free'
     ],
-
     [
         'Plan a nature or outdoor activity',
         'Explore a nearby neighbourhood',
         'Try a local speciality'
     ],
-
     [
         'Choose a museum or cultural experience',
         'Browse local shops',
         'Relax at your accommodation'
     ],
-
     [
         'Plan an optional excursion',
         'Continue the excursion or return early',
         'Enjoy a leisurely dinner'
     ],
-
     [
         'Take a rest morning',
         'Choose an activity based on the weather',
         'Organise photos and travel notes'
     ],
-
     [
         'Explore an area not yet visited',
         'Allow time for a personal interest',
         'Enjoy an unplanned evening'
     ],
-
     [
         'Choose a guided experience if available',
         'Visit a local craft or cultural centre',
         'Take a relaxed walk'
     ],
-
     [
         'Plan a photography outing',
         'Explore a public garden or open space',
         'Try a different dining area'
     ],
-
     [
         'Keep time for an optional attraction',
         'Review your remaining budget',
         'Enjoy a quiet evening'
     ],
-
     [
         'Choose a low-cost local activity',
         'Allow time for shopping or rest',
         'Prepare for the next day'
     ],
-
     [
         'Plan an activity recommended locally',
         'Check transport and return arrangements',
         'Keep the evening flexible'
     ],
-
     [
         'Spend time on a favourite travel interest',
         'Choose an indoor or outdoor alternative',
         'Relax'
     ],
-
     [
         'Explore at your own pace',
         'Leave time for unexpected discoveries',
         'Review your travel plans'
     ],
-
     [
         'Keep the morning open',
         'Complete any remaining personal plans',
         'Prepare for departure'
     ],
-
     [
         'Enjoy a leisurely morning',
         'Allow time for packing and transport',
         'Depart or rest as appropriate'
     ]
-
 ];
 
 
 /* =========================================
-   GET ACTIVITIES FOR A DAY
+   SECURITY TOKEN
 ========================================= */
 
-function getDayActivities(
-    string $destination,
-    int $index,
-    array $activities,
-    array $flexibleActivities
-): array {
+if (empty($_SESSION['generate_itinerary_csrf'])) {
 
-    $specific = $activities[$destination] ?? [];
-
-    if (isset($specific[$index])) {
-
-        return [
-            'items' => $specific[$index],
-            'flexible' => false
-        ];
-
-    }
-
-    $flexIndex = $index - count($specific);
-
-    return [
-        'items' => $flexibleActivities[$flexIndex],
-        'flexible' => true
-    ];
-
+    $_SESSION['generate_itinerary_csrf'] =
+        bin2hex(random_bytes(32));
 }
 
 
 /* =========================================
-   BUDGET CATEGORIES
+   EXPENSE CATEGORY LABELS
 ========================================= */
+
+$expenseFields = [
+
+    'hotel' => 'Hotel / Accommodation',
+
+    'food' => 'Food',
+
+    'transport' => 'Transport',
+
+    'sightseeing' => 'Sightseeing / Activities',
+
+    'other' => 'Other Expenses'
+];
 
 $categoryPercentages = [
 
-    'accommodation' => 40,
+    'hotel' => 40,
+
     'food' => 25,
+
     'transport' => 20,
-    'sightseeing' => 15
 
+    'sightseeing' => 15,
+
+    'other' => 0
 ];
 
-$categoryLabels = [
-
-    'accommodation' => 'Accommodation',
-    'food' => 'Food',
-    'transport' => 'Transport',
-    'sightseeing' => 'Sightseeing'
-
-];
+$interests = getItineraryInterests();
 
 
 /* =========================================
-   FETCH DESTINATIONS FROM MYSQL
+   FETCH ACTIVE DESTINATIONS
 ========================================= */
 
 try {
 
     $stmt = $conn->query(
 
-        'SELECT
+        "SELECT
             id,
             name,
             state,
             description,
-            best_season
-
+            best_season,
+            category,
+            daily_cost_per_person
          FROM destinations
-
-         ORDER BY name ASC'
-
+         WHERE is_active = 1
+         ORDER BY name ASC"
     );
 
-    $destinations = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $destinations = $stmt->fetchAll(
+        PDO::FETCH_ASSOC
+    );
 
 } catch (PDOException $e) {
 
@@ -591,7 +441,6 @@ try {
     http_response_code(500);
 
     exit('Unable to load destinations.');
-
 }
 
 
@@ -603,13 +452,19 @@ $destinationId = 0;
 
 $days = 3;
 
+$travellers = 1;
+
 $budgetInput = '10000';
+
+$interest = 'Any';
 
 $selectedDestination = null;
 
 $itinerary = [];
 
-$categoryAllocations = [];
+$generatedPlan = [];
+
+$smartBudget = [];
 
 $totalPaise = 0;
 
@@ -619,169 +474,339 @@ $error = '';
 
 $generated = false;
 
+$usingFallback = false;
+
 
 /* =========================================
-   GENERATE ITINERARY
+   GENERATE INTELLIGENT ITINERARY
 ========================================= */
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $destinationId = filter_var(
+
         $_POST['destination_id'] ?? '',
+
         FILTER_VALIDATE_INT
     );
 
     $days = filter_var(
+
         $_POST['days'] ?? '',
+
         FILTER_VALIDATE_INT
     );
 
-    $budgetInput = is_string($_POST['budget'] ?? null)
+    $travellers = filter_var(
+
+        $_POST['travellers'] ?? '',
+
+        FILTER_VALIDATE_INT
+    );
+
+    $budgetInput = is_string(
+        $_POST['budget'] ?? null
+    )
         ? trim($_POST['budget'])
         : '';
 
-    $parsedPaise = rupeesToPaise($budgetInput);
+    $interest = is_string(
+        $_POST['interest'] ?? null
+    )
+        ? $_POST['interest']
+        : '';
+
+    $parsedPaise = rupeesToPaise(
+        $budgetInput
+    );
+
+    $csrfToken = $_POST['csrf_token'] ?? '';
+
+
+    /* Validate CSRF token */
+
+    if (
+
+        !is_string($csrfToken) ||
+
+        !hash_equals(
+
+            $_SESSION['generate_itinerary_csrf'],
+
+            $csrfToken
+        )
+
+    ) {
+
+        $error = 'Invalid security token. Refresh the page and try again.';
 
 
     /* Validate destination */
 
-    if (
+    } elseif (
+
         $destinationId === false ||
+
         $destinationId < 1
+
     ) {
 
         $error = 'Please select a destination.';
 
 
-    /* Validate number of days */
+    /* Validate travel duration */
 
     } elseif (
+
         $days === false ||
+
         $days < 1 ||
+
         $days > 15
+
     ) {
 
         $error = 'Travel duration must be between 1 and 15 days.';
 
 
+    /* Validate traveller count */
+
+    } elseif (
+
+        $travellers === false ||
+
+        $travellers < 1 ||
+
+        $travellers > 100
+
+    ) {
+
+        $error = 'Number of travellers must be between 1 and 100.';
+
+
     /* Validate budget */
 
     } elseif (
+
         $parsedPaise === null ||
+
         $parsedPaise < 50000 ||
+
         $parsedPaise > 1000000000
+
     ) {
 
-        $error = 'Enter a budget between ₹500 and ₹1 crore, with up to two decimal places.';
+        $error = 'Enter a budget between ₹500 and ₹1 crore.';
+
+
+    /* Validate interest */
+
+    } elseif (
+
+        !in_array($interest, $interests, true)
+
+    ) {
+
+        $error = 'Please select a valid travel interest.';
 
     } else {
 
-
-        /* Find selected destination */
-
         foreach ($destinations as $destination) {
 
-            if ((int)$destination['id'] === $destinationId) {
+            if (
+                (int)$destination['id'] === $destinationId
+            ) {
 
                 $selectedDestination = $destination;
 
                 break;
-
             }
-
         }
-
 
         if ($selectedDestination === null) {
 
-            $error = 'Destination not found.';
+            $error = 'Active destination not found.';
 
         } else {
 
-            $totalPaise = $parsedPaise;
+            try {
+
+                $totalPaise = $parsedPaise;
 
 
-            /* Calculate daily allocations */
+                /* =================================
+                   CALL INTELLIGENT ITINERARY ENGINE
+                ================================= */
 
-            $dailyAllocations = allocateDailyBudgets(
-                $totalPaise,
-                $days
-            );
+                $generatedPlan =
+                    generateIntelligentItinerary(
+
+                        $conn,
+
+                        $destinationId,
+
+                        $days,
+
+                        $travellers,
+
+                        $totalPaise,
+
+                        $interest
+                    );
 
 
-            /* Calculate category allocations */
+                /* =================================
+                   PRESERVE EXISTING FALLBACK PLANS
+                ================================= */
 
-            $categoryAllocations = allocateCategories(
-                $totalPaise,
-                $categoryPercentages
-            );
+                if (
+                    $generatedPlan['available_activities'] === 0
+                ) {
+
+                    $usingFallback = true;
+
+                    $specificActivities =
+
+                        $activities[
+                            $selectedDestination['name']
+                        ] ?? [];
+
+                    $generatedPlan['flexible_slots'] = 0;
+
+                    foreach (
+                        $generatedPlan['itinerary']
+                        as $index => &$dayPlan
+                    ) {
+
+                        if (
+                            isset($specificActivities[$index])
+                        ) {
+
+                            $items =
+                                $specificActivities[$index];
+
+                        } else {
+
+                            $flexIndex =
+                                $index -
+                                count($specificActivities);
+
+                            $items = $flexibleActivities[
+                                $flexIndex %
+                                count($flexibleActivities)
+                            ];
+                        }
+
+                        $dayPlan['morning'] = $items[0];
+
+                        $dayPlan['afternoon'] = $items[1];
+
+                        $dayPlan['evening'] = $items[2];
+
+                        /*
+                         * Fallback activity prices are
+                         * unknown, not confirmed free.
+                         */
+
+                        $dayPlan['flexible'] = true;
+
+                        $generatedPlan['flexible_slots'] += 3;
+                    }
+
+                    unset($dayPlan);
+                }
 
 
-            /* Average daily budget */
+                /* =================================
+                   CALL SMART BUDGET ENGINE
+                ================================= */
 
-            $dailyAverage = ($totalPaise / 100) / $days;
-
-
-            /* Generate each day */
-
-            for ($i = 0; $i < $days; $i++) {
-
-                $activity = getDayActivities(
-                    $selectedDestination['name'],
-                    $i,
-                    $activities,
-                    $flexibleActivities
+                $smartBudget = generateSmartDailyBudget(
+                    $generatedPlan
                 );
 
-                $itinerary[] = [
+                $dailyAverage =
 
-                    'day' => $i + 1,
+                    ($totalPaise / 100) / $days;
 
-                    'morning' => $activity['items'][0],
+                $dailyBudgetMap = [];
 
-                    'afternoon' => $activity['items'][1],
+                foreach (
+                    $smartBudget['daily_budget']
+                    as $dailyBudget
+                ) {
 
-                    'evening' => $activity['items'][2],
+                    $dailyBudgetMap[
+                        $dailyBudget['day']
+                    ] = $dailyBudget;
+                }
 
-                    'flexible' => $activity['flexible'],
 
-                    'cost_paise' => $dailyAllocations[$i]
+                /* =================================
+                   COMBINE ACTIVITIES AND BUDGET
+                ================================= */
 
+                foreach (
+                    $generatedPlan['itinerary']
+                    as $dayPlan
+                ) {
+
+                    $dayNumber = $dayPlan['day'];
+
+                    $dailyBudget =
+                        $dailyBudgetMap[$dayNumber];
+
+                    $dayPlan['cost_paise'] =
+                        $dailyBudget['total_paise'];
+
+                    $dayPlan['budget'] = $dailyBudget;
+
+                    $itinerary[] = $dayPlan;
+                }
+
+
+                /* =================================
+                   STORE GENERATED PLAN IN SESSION
+                ================================= */
+
+                $_SESSION['generated_itinerary'] = [
+
+                    'destination_id' =>
+                        (int)$destinationId,
+
+                    'days' =>
+                        (int)$days,
+
+                    'travellers' =>
+                        (int)$travellers,
+
+                    'interest' =>
+                        $interest,
+
+                    'budget_paise' =>
+                        (int)$totalPaise,
+
+                    'itinerary' =>
+                        $itinerary
                 ];
 
+                $_SESSION['itinerary_csrf'] =
+                    bin2hex(random_bytes(32));
+
+                $generated = true;
+
+            } catch (InvalidArgumentException $e) {
+
+                $error = $e->getMessage();
+
+            } catch (Throwable $e) {
+
+                error_log($e->getMessage());
+
+                $error = 'Unable to generate itinerary. Please try again.';
             }
-
-
-            $generated = true;
-
-
-            /* =========================================
-               STORE GENERATED ITINERARY IN SESSION
-            ========================================= */
-
-            $_SESSION['generated_itinerary'] = [
-
-                'destination_id' => (int)$destinationId,
-
-                'days' => (int)$days,
-
-                'budget_paise' => (int)$totalPaise,
-
-                'itinerary' => $itinerary
-
-            ];
-
-
-            /* Security token for saving */
-
-            $_SESSION['itinerary_csrf'] = bin2hex(
-                random_bytes(32)
-            );
-
         }
-
     }
-
 }
 
 ?>
@@ -800,9 +825,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 >
 
 <title>
-    Smart Travel Itinerary - Bharat Explorer
+    Intelligent Travel Itinerary - Bharat Explorer
 </title>
-
 
 <style>
 
@@ -834,6 +858,7 @@ header h1 {
 
 header p {
     margin-bottom: 0;
+    line-height: 1.6;
 }
 
 .container {
@@ -845,6 +870,10 @@ header p {
 h2,
 h3 {
     color: #173b63;
+}
+
+p {
+    line-height: 1.6;
 }
 
 
@@ -919,7 +948,7 @@ h3 {
 
 .form-grid {
     grid-template-columns:
-        repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+        repeat(auto-fit, minmax(min(100%, 210px), 1fr));
 }
 
 .summary-grid {
@@ -938,7 +967,21 @@ h3 {
 
 .summary-card strong {
     color: #1769aa;
-    font-size: 27px;
+    font-size: 25px;
+    overflow-wrap: anywhere;
+}
+
+.summary-card .green-text {
+    color: #198754;
+}
+
+.summary-card .red-text {
+    color: #b02a37;
+}
+
+.small-text {
+    font-size: 13px;
+    color: #64748b;
 }
 
 
@@ -1027,10 +1070,36 @@ select:focus {
     padding: 15px;
     border-radius: 7px;
     font-weight: bold;
+    line-height: 1.8;
 }
 
 .expense-estimator {
     margin-top: 20px;
+}
+
+
+/* =========================================
+   BUDGET PROGRESS BAR
+========================================= */
+
+.progress-track {
+    width: 100%;
+    height: 18px;
+    background: #e2e8f0;
+    border-radius: 10px;
+    overflow: hidden;
+    margin: 15px 0;
+}
+
+.progress-fill {
+    height: 100%;
+    background: #198754;
+    border-radius: 10px;
+    transition: width 0.3s;
+}
+
+.progress-fill.danger {
+    background: #dc3545;
 }
 
 
@@ -1059,6 +1128,11 @@ th {
     color: white;
 }
 
+.total-row {
+    background: #eef4fa;
+    font-weight: bold;
+}
+
 
 /* =========================================
    NOTICES AND ERRORS
@@ -1067,6 +1141,15 @@ th {
 .notice {
     background: #fff3cd;
     color: #664d03;
+    padding: 15px;
+    border-radius: 7px;
+    line-height: 1.6;
+    margin-top: 20px;
+}
+
+.info {
+    background: #e7f1ff;
+    color: #084298;
     padding: 15px;
     border-radius: 7px;
     line-height: 1.6;
@@ -1096,6 +1179,37 @@ footer {
     color: white;
     text-align: center;
     padding: 20px;
+}
+
+
+/* =========================================
+   MOBILE RESPONSIVE DESIGN
+========================================= */
+
+@media (max-width: 600px) {
+
+    .container {
+        padding: 12px;
+        margin: 15px auto;
+    }
+
+    .panel,
+    .day-content {
+        padding: 18px;
+    }
+
+    header h1 {
+        font-size: 25px;
+    }
+
+    .button {
+        width: 100%;
+        text-align: center;
+    }
+
+    .summary-card strong {
+        font-size: 23px;
+    }
 }
 
 
@@ -1136,12 +1250,14 @@ footer {
         color: black;
     }
 
+    input {
+        border: 1px solid #ddd;
+    }
 }
 
 </style>
 
 </head>
-
 
 <body>
 
@@ -1153,11 +1269,11 @@ footer {
 <header>
 
     <h1>
-        🗓️ Smart Travel Itinerary Generator
+        🤖 Intelligent Travel Itinerary Generator
     </h1>
 
     <p>
-        Create your personalized day-by-day travel plan
+        Personalized activities and smart daily budget planning
     </p>
 
 </header>
@@ -1172,25 +1288,24 @@ footer {
 
 <nav class="navigation">
 
-    <a
-        href="dashboard.php"
-        class="button"
-    >
+    <a href="dashboard.php" class="button">
         Back to Dashboard
     </a>
 
-    <a
-        href="destinations.php"
-        class="button"
-    >
+    <a href="destinations.php" class="button">
         Explore Destinations
     </a>
 
-    <a
-        href="recommendations.php"
-        class="button"
-    >
+    <a href="recommendations.php" class="button">
         Smart Recommendations
+    </a>
+
+    <a href="ai_recommendations.php" class="button">
+        AI Recommendations
+    </a>
+
+    <a href="saved_itineraries.php" class="button">
+        Saved Itineraries
     </a>
 
 </nav>
@@ -1207,10 +1322,9 @@ footer {
     </h2>
 
     <p>
-        Select your destination, travel duration and
-        budget to generate a suggested itinerary.
+        Select your destination, travel duration,
+        number of travellers, interests and total budget.
     </p>
-
 
     <?php if ($error !== ''): ?>
 
@@ -1223,10 +1337,15 @@ footer {
     <?php endif; ?>
 
 
-    <form
-        method="POST"
-        action="itinerary.php"
-    >
+    <form method="POST" action="itinerary.php">
+
+        <input
+            type="hidden"
+            name="csrf_token"
+            value="<?= escapeHtml(
+                $_SESSION['generate_itinerary_csrf']
+            ) ?>"
+        >
 
         <div class="form-grid">
 
@@ -1249,24 +1368,28 @@ footer {
                         Choose Destination
                     </option>
 
-
                     <?php foreach ($destinations as $destination): ?>
 
                         <option
 
                             value="<?= (int)$destination['id'] ?>"
 
-                            <?= (int)$destinationId === (int)$destination['id']
+                            <?= (int)$destinationId ===
+                                (int)$destination['id']
                                 ? 'selected'
                                 : '' ?>
 
                         >
 
-                            <?= escapeHtml($destination['name']) ?>
+                            <?= escapeHtml(
+                                $destination['name']
+                            ) ?>
 
                             -
 
-                            <?= escapeHtml($destination['state']) ?>
+                            <?= escapeHtml(
+                                $destination['state']
+                            ) ?>
 
                         </option>
 
@@ -1277,7 +1400,7 @@ footer {
             </div>
 
 
-            <!-- NUMBER OF DAYS -->
+            <!-- TRAVEL DAYS -->
 
             <div>
 
@@ -1293,6 +1416,28 @@ footer {
                     max="15"
                     step="1"
                     value="<?= escapeHtml($days) ?>"
+                    required
+                >
+
+            </div>
+
+
+            <!-- TRAVELLERS -->
+
+            <div>
+
+                <label for="travellers">
+                    Number of Travellers
+                </label>
+
+                <input
+                    type="number"
+                    name="travellers"
+                    id="travellers"
+                    min="1"
+                    max="100"
+                    step="1"
+                    value="<?= escapeHtml($travellers) ?>"
                     required
                 >
 
@@ -1318,31 +1463,67 @@ footer {
                     required
                 >
 
+                <p class="small-text">
+                    Combined budget for all travellers.
+                </p>
+
             </div>
 
+
+            <!-- TRAVEL INTEREST -->
+
+            <div>
+
+                <label for="interest">
+                    Travel Interest
+                </label>
+
+                <select
+                    name="interest"
+                    id="interest"
+                    required
+                >
+
+                    <?php foreach ($interests as $item): ?>
+
+                        <option
+
+                            value="<?= escapeHtml($item) ?>"
+
+                            <?= $interest === $item
+                                ? 'selected'
+                                : '' ?>
+
+                        >
+
+                            <?= $item === 'Any'
+                                ? 'All Interests'
+                                : escapeHtml($item) ?>
+
+                        </option>
+
+                    <?php endforeach; ?>
+
+                </select>
+
+            </div>
 
         </div>
 
 
         <div class="actions">
 
-            <button
-                type="submit"
-                class="button"
-            >
+            <button type="submit" class="button">
 
-                ✨ Generate Itinerary
+                ✨ Generate Intelligent Itinerary
 
             </button>
-
 
             <a
                 href="itinerary.php"
                 class="button gray-button"
             >
-
                 Reset
-
             </a>
 
         </div>
@@ -1350,7 +1531,6 @@ footer {
     </form>
 
 </section>
-
 
 
 <?php if ($generated): ?>
@@ -1362,17 +1542,14 @@ footer {
 
 <section class="summary-grid">
 
-
     <div class="summary-card">
 
-        <h3>
-            📍 Destination
-        </h3>
+        <h3>📍 Destination</h3>
 
         <strong>
-
-            <?= escapeHtml($selectedDestination['name']) ?>
-
+            <?= escapeHtml(
+                $selectedDestination['name']
+            ) ?>
         </strong>
 
     </div>
@@ -1380,9 +1557,7 @@ footer {
 
     <div class="summary-card">
 
-        <h3>
-            📅 Travel Duration
-        </h3>
+        <h3>📅 Travel Duration</h3>
 
         <strong>
 
@@ -1397,13 +1572,57 @@ footer {
 
     <div class="summary-card">
 
-        <h3>
-            💰 Total Budget
-        </h3>
+        <h3>👥 Travellers</h3>
+
+        <strong>
+            <?= (int)$travellers ?>
+        </strong>
+
+    </div>
+
+
+    <div class="summary-card">
+
+        <h3>🎯 Travel Interest</h3>
+
+        <strong>
+            <?= escapeHtml($interest) ?>
+        </strong>
+
+    </div>
+
+
+    <div class="summary-card">
+
+        <h3>💰 Total Budget</h3>
+
+        <strong>
+            ₹<?= formatPaise($totalPaise) ?>
+        </strong>
+
+    </div>
+
+
+    <div class="summary-card">
+
+        <h3>💵 Average Daily Budget</h3>
+
+        <strong>
+            ₹<?= number_format($dailyAverage, 2) ?>
+        </strong>
+
+    </div>
+
+
+    <div class="summary-card">
+
+        <h3>📊 Suggested Planned Amount</h3>
 
         <strong>
 
-            ₹<?= formatPaise($totalPaise) ?>
+            ₹<?= formatPaise(
+                $smartBudget['total_planned_paise']
+            ) ?>
 
         </strong>
 
@@ -1412,21 +1631,25 @@ footer {
 
     <div class="summary-card">
 
-        <h3>
-            💵 Average Daily Budget
-        </h3>
+        <h3>💳 Suggested Remaining Budget</h3>
 
-        <strong>
+        <strong class="<?=
 
-            ₹<?= number_format($dailyAverage, 2) ?>
+            $smartBudget['remaining_budget_paise'] < 0
+                ? 'red-text'
+                : 'green-text'
+
+        ?>">
+
+            ₹<?= formatPaise(
+                $smartBudget['remaining_budget_paise']
+            ) ?>
 
         </strong>
 
     </div>
 
-
 </section>
-
 
 
 <!-- =========================================
@@ -1435,34 +1658,44 @@ footer {
 
 <section class="panel">
 
-    <h2>
-        🌍 Destination Information
-    </h2>
-
+    <h2>🌍 Destination Information</h2>
 
     <h3>
 
-        <?= escapeHtml($selectedDestination['name']) ?>
+        <?= escapeHtml(
+            $selectedDestination['name']
+        ) ?>
 
         -
 
-        <?= escapeHtml($selectedDestination['state']) ?>
+        <?= escapeHtml(
+            $selectedDestination['state']
+        ) ?>
 
     </h3>
 
-
     <p>
 
-        <?= escapeHtml($selectedDestination['description']) ?>
+        <?= escapeHtml(
+            $selectedDestination['description']
+        ) ?>
 
     </p>
 
+    <p>
+
+        <strong>Category:</strong>
+
+        <?= escapeHtml(
+            $selectedDestination['category']
+            ?: 'Not specified'
+        ) ?>
+
+    </p>
 
     <p>
 
-        <strong>
-            Best Season:
-        </strong>
+        <strong>Best Season:</strong>
 
         <?= escapeHtml(
             $selectedDestination['best_season']
@@ -1471,12 +1704,332 @@ footer {
 
     </p>
 
+    <p>
+
+        <strong>
+            Estimated Daily Cost Per Person:
+        </strong>
+
+        <?php
+
+        $destinationDailyCost =
+            itineraryCostToPaise(
+                $selectedDestination[
+                    'daily_cost_per_person'
+                ]
+            );
+
+        ?>
+
+        <?php if (
+            $destinationDailyCost !== null &&
+            $destinationDailyCost > 0
+        ): ?>
+
+            ₹<?= formatPaise(
+                $destinationDailyCost
+            ) ?>
+
+        <?php else: ?>
+
+            Not available
+
+        <?php endif; ?>
+
+    </p>
+
 </section>
 
 
+<!-- =========================================
+     INTELLIGENT PLANNING SUMMARY
+========================================= -->
+
+<section class="panel">
+
+    <h2>🤖 Intelligent Planning Summary</h2>
+
+    <div class="summary-grid">
+
+        <div class="summary-card">
+
+            <h3>Available Database Activities</h3>
+
+            <strong>
+
+                <?= (int)$generatedPlan[
+                    'available_activities'
+                ] ?>
+
+            </strong>
+
+        </div>
+
+        <div class="summary-card">
+
+            <h3>Selected Database Activities</h3>
+
+            <strong>
+
+                <?= (int)$generatedPlan[
+                    'selected_activities'
+                ] ?>
+
+            </strong>
+
+        </div>
+
+        <div class="summary-card">
+
+            <h3>Flexible / Unpriced Slots</h3>
+
+            <strong>
+
+                <?= (int)$generatedPlan[
+                    'flexible_slots'
+                ] ?>
+
+            </strong>
+
+        </div>
+
+        <div class="summary-card">
+
+            <h3>Known Activity Costs</h3>
+
+            <strong>
+
+                ₹<?= formatPaise(
+                    $generatedPlan[
+                        'total_activity_cost_paise'
+                    ]
+                ) ?>
+
+            </strong>
+
+        </div>
+
+    </div>
+
+
+    <?php if ($usingFallback): ?>
+
+        <div class="notice">
+
+            This destination does not currently have
+            active database activity records.
+
+            Existing destination-specific suggestions
+            or flexible alternatives have been used.
+
+            Activity prices are unknown, and these
+            suggestions are not ranked by travel interest.
+
+        </div>
+
+    <?php else: ?>
+
+        <div class="info">
+
+            Activities are selected using travel interest,
+            visiting time, activity priority, duration
+            and the available sightseeing budget.
+
+            Selected database activities are not repeated.
+
+        </div>
+
+    <?php endif; ?>
+
+</section>
+
 
 <!-- =========================================
-     PERSONALIZED ITINERARY
+     DESTINATION COST AND WARNINGS
+========================================= -->
+
+<section class="panel">
+
+    <h2>💰 Budget Analysis</h2>
+
+    <p>
+
+        <strong>
+            Estimated Destination Trip Cost:
+        </strong>
+
+        <?php if (
+            $smartBudget[
+                'estimated_trip_cost_paise'
+            ] !== null
+        ): ?>
+
+            ₹<?= formatPaise(
+                $smartBudget[
+                    'estimated_trip_cost_paise'
+                ]
+            ) ?>
+
+        <?php else: ?>
+
+            Not available
+
+        <?php endif; ?>
+
+    </p>
+
+    <p>
+
+        <strong>
+            Suggested Sightseeing Allocation:
+        </strong>
+
+        ₹<?= formatPaise(
+            $smartBudget[
+                'category_allocation'
+            ]['sightseeing']
+        ) ?>
+
+    </p>
+
+    <p>
+
+        <strong>
+            Known Selected Activity Costs:
+        </strong>
+
+        ₹<?= formatPaise(
+            $smartBudget[
+                'total_sightseeing_paise'
+            ]
+        ) ?>
+
+    </p>
+
+    <p>
+
+        <strong>
+            Remaining Sightseeing Allocation:
+        </strong>
+
+        ₹<?= formatPaise(
+            $smartBudget[
+                'remaining_sightseeing_paise'
+            ]
+        ) ?>
+
+    </p>
+
+    <p>
+
+        <strong>
+            Suggested Budget Utilization:
+        </strong>
+
+        <?= number_format(
+            $smartBudget['budget_utilization'],
+            2
+        ) ?>%
+
+    </p>
+
+    <div class="progress-track">
+
+        <div
+
+            class="progress-fill <?=
+
+                $smartBudget['budget_utilization'] > 100
+                    ? 'danger'
+                    : ''
+
+            ?>"
+
+            style="width: <?=
+
+                max(
+                    0,
+                    min(
+                        100,
+                        $smartBudget['budget_utilization']
+                    )
+                )
+
+            ?>%;"
+
+        ></div>
+
+    </div>
+
+
+    <?php if (
+        ($smartBudget[
+            'estimated_shortfall_paise'
+        ] ?? 0) > 0
+    ): ?>
+
+        <div class="error">
+
+            <strong>
+                ⚠️ Insufficient Estimated Travel Budget
+            </strong>
+
+            <p>
+
+                Your budget is below the destination
+                cost estimate by
+
+                <strong>
+
+                    ₹<?= formatPaise(
+                        $smartBudget[
+                            'estimated_shortfall_paise'
+                        ]
+                    ) ?>
+
+                </strong>.
+
+            </p>
+
+            Consider increasing your budget,
+            reducing travel days or changing
+            the number of travellers.
+
+        </div>
+
+    <?php endif; ?>
+
+
+    <?php foreach (
+        $smartBudget['warnings']
+        as $warning
+    ): ?>
+
+        <div class="notice">
+
+            ⚠️ <?= escapeHtml($warning) ?>
+
+        </div>
+
+    <?php endforeach; ?>
+
+
+    <div class="info">
+
+        The destination trip cost is a separate
+        reference estimate. It is not added again
+        to the suggested daily expenses.
+
+        Remaining budget is an unallocated reserve,
+        not guaranteed savings.
+
+    </div>
+
+</section>
+
+
+<!-- =========================================
+     PERSONALIZED DAILY ITINERARY
 ========================================= -->
 
 <h2>
@@ -1484,25 +2037,19 @@ footer {
 </h2>
 
 
-
 <?php foreach ($itinerary as $day): ?>
 
-
 <section class="day-card">
-
-
-    <!-- DAY HEADER -->
 
     <div class="day-header">
 
         Day <?= (int)$day['day'] ?>
 
         <?= $day['flexible']
-            ? '— Flexible Day'
+            ? '— Includes Flexible Suggestions'
             : '' ?>
 
     </div>
-
 
 
     <div class="day-content">
@@ -1510,92 +2057,94 @@ footer {
 
         <?php if ($day['flexible']): ?>
 
-            <p>
+            <div class="notice">
 
-                No destination-specific schedule is
-                available for this day.
+                This day includes activities with
+                unknown prices or flexible suggestions.
 
-                Customize these suggestions according
-                to your interests and budget.
+                Confirm their availability and costs
+                before travelling.
 
-            </p>
+            </div>
+
+            <br>
 
         <?php endif; ?>
-
 
 
         <!-- MORNING -->
 
         <div class="activity morning">
 
-            <h3>
-                🌅 Morning
-            </h3>
+            <h3>🌅 Morning</h3>
 
             <p>
-
                 <?= escapeHtml($day['morning']) ?>
-
             </p>
 
         </div>
-
 
 
         <!-- AFTERNOON -->
 
         <div class="activity afternoon">
 
-            <h3>
-                ☀️ Afternoon
-            </h3>
+            <h3>☀️ Afternoon</h3>
 
             <p>
-
                 <?= escapeHtml($day['afternoon']) ?>
-
             </p>
 
         </div>
-
 
 
         <!-- EVENING -->
 
         <div class="activity evening">
 
-            <h3>
-                🌇 Evening
-            </h3>
+            <h3>🌇 Evening</h3>
 
             <p>
-
                 <?= escapeHtml($day['evening']) ?>
-
             </p>
 
         </div>
 
 
-
-        <!-- PLANNED DAILY BUDGET -->
+        <!-- SMART DAILY BUDGET -->
 
         <div class="daily-cost">
 
-            Planned Daily Budget:
+            Suggested Daily Budget:
 
-            ₹<?= formatPaise($day['cost_paise']) ?>
+            ₹<?= formatPaise(
+                $day['cost_paise']
+            ) ?>
+
+            <br>
+
+            Known Activity Costs:
+
+            ₹<?= formatPaise(
+                $day['activity_cost_paise']
+            ) ?>
+
+            <br>
+
+            Suggested Amount Per Person:
+
+            ₹<?= formatPaise(
+                $day['budget']['per_person_paise']
+            ) ?>
 
         </div>
 
 
-
-        <!-- =========================================
-             DAILY EXPENSE ESTIMATOR
-        ========================================= -->
+        <!-- =================================
+             EDITABLE DAILY EXPENSES
+        ================================= -->
 
         <div class="expense-estimator">
-
 
             <h3>
 
@@ -1605,57 +2154,61 @@ footer {
 
             </h3>
 
-
             <p>
 
-                Enter what you expect to spend on this day.
-
-                Expenses can be different for every day.
+                Suggested amounts are automatically
+                filled in. You can edit them according
+                to your expected expenses.
 
             </p>
 
-
-
-            <?php
-
-            $expenseFields = [
-
-                'hotel' => 'Hotel / Accommodation',
-
-                'food' => 'Food',
-
-                'transport' => 'Transport',
-
-                'sightseeing' => 'Sightseeing / Activities',
-
-                'other' => 'Other Expenses'
-
-            ];
-
-            ?>
-
-
-
             <div class="form-grid">
 
+                <?php foreach (
+                    $expenseFields as $key => $label
+                ): ?>
 
-                <?php foreach ($expenseFields as $key => $label): ?>
+                    <?php
 
+                    $suggestedPaise =
+                        $day['budget'][$key . '_paise'];
+
+                    $suggestedValue =
+                        decimalPaise($suggestedPaise);
+
+                    /*
+                     * Do not display unknown sightseeing
+                     * costs as confirmed zero expenses.
+                     */
+
+                    if (
+                        $key === 'sightseeing' &&
+                        $day['flexible'] &&
+                        $suggestedPaise === 0
+                    ) {
+
+                        $suggestedValue = '';
+                    }
+
+                    ?>
 
                     <div>
 
-
                         <label
 
-                            for="expense-<?= (int)$day['day'] ?>-<?= escapeHtml($key) ?>"
+                            for="expense-<?=
+
+                                (int)$day['day']
+
+                            ?>-<?= escapeHtml($key) ?>"
 
                         >
 
-                            <?= escapeHtml($label) ?> (₹)
+                            <?= escapeHtml($label) ?>
+
+                            (₹)
 
                         </label>
-
-
 
                         <input
 
@@ -1663,13 +2216,27 @@ footer {
 
                             class="estimated-expense"
 
-                            id="expense-<?= (int)$day['day'] ?>-<?= escapeHtml($key) ?>"
+                            id="expense-<?=
 
-                            name="expenses[<?= (int)$day['day'] ?>][<?= escapeHtml($key) ?>]"
+                                (int)$day['day']
+
+                            ?>-<?= escapeHtml($key) ?>"
+
+                            name="expenses[<?=
+
+                                (int)$day['day']
+
+                            ?>][<?= escapeHtml($key) ?>]"
 
                             form="save-itinerary-form"
 
                             data-day="<?= (int)$day['day'] ?>"
+
+                            data-suggested="<?=
+
+                                escapeHtml($suggestedValue)
+
+                            ?>"
 
                             min="0"
 
@@ -1677,59 +2244,50 @@ footer {
 
                             step="0.01"
 
-                            placeholder="0.00"
+                            value="<?=
+
+                                escapeHtml($suggestedValue)
+
+                            ?>"
+
+                            placeholder="Not estimated"
 
                         >
 
-
                     </div>
-
 
                 <?php endforeach; ?>
 
-
             </div>
 
-
-
-            <!-- DAILY ESTIMATED TOTAL -->
 
             <div class="daily-cost">
 
-
                 Estimated Daily Expenses:
 
+                <span id="day-estimate-<?=
 
-                <span
+                    (int)$day['day']
 
-                    id="day-estimate-<?= (int)$day['day'] ?>"
+                ?>">
 
-                >
-
-                    Not entered
+                    Calculating...
 
                 </span>
 
-
             </div>
-
 
         </div>
 
-
-
     </div>
 
-
 </section>
-
 
 <?php endforeach; ?>
 
 
-
 <!-- =========================================
-     TOTAL ESTIMATED TRIP EXPENSES
+     TOTAL EDITABLE EXPENSE SUMMARY
 ========================================= -->
 
 <section
@@ -1744,14 +2302,7 @@ footer {
 
 >
 
-
-    <h2>
-
-        💰 Estimated Trip Expenses
-
-    </h2>
-
-
+    <h2>💰 Estimated Trip Expenses</h2>
 
     <p>
 
@@ -1765,24 +2316,19 @@ footer {
 
     </p>
 
-
-
     <p>
 
         Total Entered Estimates:
 
         <strong id="estimated-total">
 
-            ₹0.00
+            Calculating...
 
         </strong>
 
     </p>
 
-
-
     <p>
-
 
         <span id="balance-label">
 
@@ -1790,47 +2336,75 @@ footer {
 
         </span>
 
-
-
         <strong id="estimated-balance">
 
-            ₹<?= formatPaise($totalPaise) ?>
+            Calculating...
 
         </strong>
 
+    </p>
+
+    <p id="estimate-status" role="status">
+
+        Calculating estimated expenses...
 
     </p>
 
 
+    <div class="progress-track">
 
-    <p
-        id="estimate-status"
-        role="status"
+        <div
+
+            id="live-budget-progress"
+
+            class="progress-fill"
+
+            style="width: 0%;"
+
+        ></div>
+
+    </div>
+
+    <p>
+
+        Entered Budget Utilization:
+
+        <strong id="live-budget-percentage">
+            0%
+        </strong>
+
+    </p>
+
+
+    <button
+
+        type="button"
+
+        id="reset-expenses"
+
+        class="button gray-button no-print"
+
     >
 
-        Enter your estimated expenses.
+        Restore Suggested Expenses
 
-    </p>
-
+    </button>
 
 
     <div class="notice">
 
-
-        These are user-entered estimates, not verified
-        prices or actual expenses.
+        These amounts are editable planning estimates,
+        not actual expenses or verified prices.
 
         Blank fields are excluded from the calculation.
 
-        Click Save Itinerary to store your plan and
-        entered estimates in your account.
-
+        Flexible activities may require additional
+        expenses. Add these costs before saving
+        your itinerary.
 
     </div>
 
-
 </section>
-
 
 
 <!-- =========================================
@@ -1839,232 +2413,202 @@ footer {
 
 <section class="panel">
 
-
-    <h2>
-
-        💰 Travel Budget Breakdown
-
-    </h2>
-
-
+    <h2>📊 Smart Travel Budget Breakdown</h2>
 
     <p>
 
-        This is a suggested allocation of your budget,
-        separate from the expense estimates entered above.
+        Compare the original category allocation
+        with the suggested planned expenses.
+
+        This table remains unchanged when you edit
+        the expense fields above.
 
     </p>
 
-
-
     <div class="table-wrapper">
 
-
         <table>
-
 
             <thead>
 
                 <tr>
 
-                    <th>
-                        Expense Category
-                    </th>
+                    <th>Expense Category</th>
 
-                    <th>
-                        Average Per Day
-                    </th>
+                    <th>Allocation %</th>
 
-                    <th>
-                        Total Allocation
-                    </th>
+                    <th>Allocated Budget</th>
+
+                    <th>Suggested Amount</th>
 
                 </tr>
 
             </thead>
 
-
-
             <tbody>
 
-
-                <?php foreach ($categoryPercentages as $key => $percentage): ?>
-
+                <?php foreach (
+                    $categoryPercentages
+                    as $key => $percentage
+                ): ?>
 
                     <tr>
 
-
                         <td>
 
-
-                            <?= escapeHtml($categoryLabels[$key]) ?>
-
-
-                            (<?= (int)$percentage ?>%)
-
-
-                        </td>
-
-
-
-                        <td>
-
-
-                            ₹<?= number_format(
-
-                                $categoryAllocations[$key]
-                                / 100
-                                / $days,
-
-                                2
-
+                            <?= escapeHtml(
+                                $expenseFields[$key]
                             ) ?>
 
-
                         </td>
-
-
 
                         <td>
 
+                            <?= (int)$percentage ?>%
+
+                        </td>
+
+                        <td>
 
                             ₹<?= formatPaise(
 
-                                $categoryAllocations[$key]
+                                $smartBudget[
+                                    'category_allocation'
+                                ][$key]
 
                             ) ?>
 
+                        </td>
+
+                        <td>
+
+                            ₹<?= formatPaise(
+
+                                $smartBudget[
+                                    'total_' .
+                                    $key .
+                                    '_paise'
+                                ]
+
+                            ) ?>
 
                         </td>
 
-
                     </tr>
-
 
                 <?php endforeach; ?>
 
 
+                <tr class="total-row">
 
-                <tr>
+                    <td>Total</td>
 
+                    <td>100%</td>
 
                     <td>
 
+                        ₹<?= formatPaise($totalPaise) ?>
+
+                    </td>
+
+                    <td>
+
+                        ₹<?= formatPaise(
+
+                            $smartBudget[
+                                'total_planned_paise'
+                            ]
+
+                        ) ?>
+
+                    </td>
+
+                </tr>
+
+                <tr>
+
+                    <td colspan="3">
+
                         <strong>
-                            Total Budget
+                            Suggested Remaining Budget
                         </strong>
 
                     </td>
 
-
-
                     <td>
 
                         <strong>
 
-                            ₹<?= number_format(
-                                $dailyAverage,
-                                2
+                            ₹<?= formatPaise(
+
+                                $smartBudget[
+                                    'remaining_budget_paise'
+                                ]
+
                             ) ?>
 
                         </strong>
 
                     </td>
 
-
-
-                    <td>
-
-                        <strong>
-
-                            ₹<?= formatPaise($totalPaise) ?>
-
-                        </strong>
-
-                    </td>
-
-
                 </tr>
-
-
 
             </tbody>
 
-
         </table>
 
-
     </div>
 
+
+    <div class="info">
+
+        <strong>Budget Note:</strong>
+
+        Category allocations and daily totals
+        are calculated using integer paise.
+
+        Per-person amounts are approximate.
+
+        Accommodation is allocated across travel
+        days rather than confirmed hotel nights.
+
+    </div>
 
 
     <div class="notice">
 
+        <strong>Travel Note:</strong>
 
-        <strong>
-            Budget Note:
-        </strong>
+        This is a suggested itinerary, not a
+        confirmed booking or verified quotation.
 
+        Check opening hours, travel times,
+        activity prices and availability
+        before travelling.
 
-        Daily allocations and category totals are
-        calculated in whole paise.
-
-        Each set adds up exactly to your total budget.
-
-        Displayed averages are rounded.
-
+        Travel to and from the destination
+        may require additional expenses.
 
     </div>
-
-
-
-    <div class="notice">
-
-
-        <strong>
-            Travel Note:
-        </strong>
-
-
-        This is a suggested itinerary, not a verified quotation.
-
-        The budget percentages are planning allocations,
-        not actual prices.
-
-        Check opening hours, travel times, costs and
-        availability before travelling.
-
-
-    </div>
-
 
 </section>
 
 
-
 <!-- =========================================
-     SAVE ITINERARY BUTTON
+     SAVE AND PRINT ITINERARY
 ========================================= -->
 
 <section class="panel no-print">
 
-
-    <h2>
-
-        📄 Your Travel Plan Is Ready
-
-    </h2>
-
-
+    <h2>📄 Your Travel Plan Is Ready</h2>
 
     <p>
 
-        Save your itinerary and estimated daily expenses
-        to your Bharat Explorer account.
+        Save your generated itinerary and
+        estimated daily expenses to your
+        Bharat Explorer account.
 
     </p>
-
-
 
     <form
 
@@ -2076,27 +2620,19 @@ footer {
 
     >
 
-
-
-        <!-- SECURITY TOKEN -->
-
         <input
 
             type="hidden"
 
             name="csrf_token"
 
-            value="<?= escapeHtml($_SESSION['itinerary_csrf']) ?>"
+            value="<?= escapeHtml(
+                $_SESSION['itinerary_csrf']
+            ) ?>"
 
         >
 
-
-
         <div class="actions">
-
-
-
-            <!-- SAVE -->
 
             <button
 
@@ -2110,9 +2646,6 @@ footer {
 
             </button>
 
-
-
-            <!-- PRINT -->
 
             <button
 
@@ -2129,9 +2662,6 @@ footer {
             </button>
 
 
-
-            <!-- TRIP PLANNER -->
-
             <a
 
                 href="trip_planner.php"
@@ -2145,25 +2675,27 @@ footer {
             </a>
 
 
+            <a
+
+                href="saved_itineraries.php"
+
+                class="button"
+
+            >
+
+                View Saved Itineraries
+
+            </a>
 
         </div>
 
-
-
     </form>
-
-
 
 </section>
 
-
-
 <?php endif; ?>
 
-
-
 </main>
-
 
 
 <!-- =========================================
@@ -2172,104 +2704,77 @@ footer {
 
 <footer>
 
-
     &copy; <?= date('Y') ?>
 
-
     Bharat Explorer | Explore Incredible India
-
 
 </footer>
 
 
-
 <!-- =========================================
-     JAVASCRIPT EXPENSE CALCULATOR
+     LIVE JAVASCRIPT EXPENSE CALCULATOR
 ========================================= -->
 
 <script>
 
 (function () {
 
-
-    /* Find expense summary */
-
     const summary = document.getElementById(
         'expense-summary'
     );
 
-
     if (!summary) {
         return;
     }
-
-
-
-    /* Get all expense inputs */
 
     const inputs = [
 
         ...document.querySelectorAll(
             '.estimated-expense'
         )
-
     ];
-
-
-
-    /* Get trip information */
 
     const days = Number(
         summary.dataset.days
     );
 
-
     const budget = Number(
         summary.dataset.budget
     );
 
+    const saveForm = document.getElementById(
+        'save-itinerary-form'
+    );
 
 
-    /* Helper function */
+    /* =====================================
+       HELPER FUNCTIONS
+    ===================================== */
 
     function getElement(id) {
 
         return document.getElementById(id);
-
     }
 
-
-
-    /* Format Indian currency */
-
     function formatMoney(paise) {
-
 
         return '₹' + (paise / 100).toLocaleString(
 
             'en-IN',
 
             {
-
                 minimumFractionDigits: 2,
-
                 maximumFractionDigits: 2
-
             }
-
         );
-
-
     }
 
 
-
-    /* =========================================
-       CALCULATE EXPENSES
-    ========================================= */
+    /* =====================================
+       CALCULATE DAILY AND TOTAL EXPENSES
+    ===================================== */
 
     function calculateExpenses() {
-
 
         let total = 0;
 
@@ -2277,44 +2782,25 @@ footer {
 
         let invalid = false;
 
+        const dailyTotals =
+            Array(days + 1).fill(0);
 
+        const dailyCounts =
+            Array(days + 1).fill(0);
 
-        const dailyTotals = Array(
-            days + 1
-        ).fill(0);
+        const dailyInvalid =
+            Array(days + 1).fill(false);
 
-
-
-        const dailyCounts = Array(
-            days + 1
-        ).fill(0);
-
-
-
-        const dailyInvalid = Array(
-            days + 1
-        ).fill(false);
-
-
-
-        /* Process each input */
 
         inputs.forEach(function (input) {
-
-
 
             const day = Number(
                 input.dataset.day
             );
 
-
-
             const value = input.value.trim();
 
-
-
             input.setCustomValidity('');
-
 
 
             /* Ignore blank fields */
@@ -2325,53 +2811,32 @@ footer {
             ) {
 
                 return;
-
             }
 
 
+            /* Validate amount */
 
-            /* Validate decimal amount */
-
-            const match = /^(\d{1,8})(?:\.(\d{1,2}))?$/.exec(
-                value
-            );
-
-
+            const match =
+                /^(\d{1,8})(?:\.(\d{1,2}))?$/
+                .exec(value);
 
             let paise = NaN;
 
-
-
             if (match) {
-
-
 
                 const rupees = Number(
                     match[1]
                 );
 
-
-
                 const decimal = Number(
 
-                    (match[2] || '').padEnd(
-                        2,
-                        '0'
-                    )
-
+                    (match[2] || '')
+                        .padEnd(2, '0')
                 );
 
-
-
                 paise = rupees * 100 + decimal;
-
-
-
             }
 
-
-
-            /* Invalid amount */
 
             if (
 
@@ -2383,370 +2848,274 @@ footer {
 
             ) {
 
-
-
                 invalid = true;
 
-
-
                 dailyInvalid[day] = true;
-
-
 
                 input.setCustomValidity(
 
                     'Enter an amount from 0 to 10000000 with up to two decimal places.'
-
                 );
 
-
-
                 return;
-
-
-
             }
 
 
-
-            /* Add daily amount */
-
             dailyTotals[day] += paise;
-
-
 
             dailyCounts[day]++;
 
-
-
-            /* Add trip amount */
-
             total += paise;
 
-
-
             count++;
-
-
 
         });
 
 
-
-
-        /* =========================================
+        /* =================================
            UPDATE DAILY TOTALS
-        ========================================= */
+        ================================= */
 
         for (
-
             let day = 1;
-
             day <= days;
-
             day++
-
         ) {
 
-
-
             const element = getElement(
-
                 'day-estimate-' + day
-
             );
 
-
-
             if (!element) {
-
                 continue;
-
             }
-
-
 
             if (dailyInvalid[day]) {
 
-
-
                 element.textContent =
-
                     'Invalid amount';
 
-
-
-            } else if (
-
-                dailyCounts[day] > 0
-
-            ) {
-
-
+            } else if (dailyCounts[day] > 0) {
 
                 element.textContent =
-
                     formatMoney(
-
                         dailyTotals[day]
-
                     );
-
-
 
             } else {
 
-
-
                 element.textContent =
-
                     'Not entered';
-
-
-
             }
-
-
-
         }
-
-
-
-
-        /* =========================================
-           HANDLE INVALID INPUT
-        ========================================= */
-
-        if (invalid) {
-
-
-
-            getElement(
-
-                'estimated-total'
-
-            ).textContent = '—';
-
-
-
-
-            getElement(
-
-                'estimated-balance'
-
-            ).textContent = '—';
-
-
-
-
-            getElement(
-
-                'estimate-status'
-
-            ).textContent =
-
-                'Correct invalid amounts to calculate totals.';
-
-
-
-
-            return;
-
-
-
-        }
-
-
-
-
-        /* =========================================
-           UPDATE TRIP TOTAL
-        ========================================= */
-
-        getElement(
-
-            'estimated-total'
-
-        ).textContent =
-
-            formatMoney(total);
-
-
-
-
-        const balance =
-
-            budget - total;
-
-
 
 
         const status = getElement(
-
             'estimate-status'
-
         );
 
-
-
+        const progress = getElement(
+            'live-budget-progress'
+        );
 
         status.classList.remove(
-
             'over-budget'
-
         );
 
 
+        /* =================================
+           INVALID INPUT
+        ================================= */
+
+        if (invalid) {
+
+            getElement(
+                'estimated-total'
+            ).textContent = '—';
+
+            getElement(
+                'estimated-balance'
+            ).textContent = '—';
+
+            getElement(
+                'live-budget-percentage'
+            ).textContent = '—';
+
+            progress.style.width = '0%';
+
+            progress.classList.remove(
+                'danger'
+            );
+
+            status.textContent =
+                'Correct invalid amounts to calculate totals.';
+
+            return false;
+        }
 
 
-        /* =========================================
-           OVER BUDGET
-        ========================================= */
+        /* =================================
+           CALCULATE BALANCE
+        ================================= */
+
+        getElement(
+            'estimated-total'
+        ).textContent = formatMoney(total);
+
+        const balance = budget - total;
+
+        const utilization =
+            (total / budget) * 100;
+
+        getElement(
+            'live-budget-percentage'
+        ).textContent =
+            utilization.toFixed(2) + '%';
+
+        progress.style.width =
+
+            Math.min(
+                100,
+                Math.max(0, utilization)
+            ) + '%';
+
+        progress.classList.toggle(
+            'danger',
+            balance < 0
+        );
+
+
+        /* =================================
+           OVER BUDGET WARNING
+        ================================= */
 
         if (balance < 0) {
 
-
-
             getElement(
-
                 'balance-label'
-
             ).textContent =
-
                 'Amount Over Budget:';
 
-
-
-
             getElement(
-
                 'estimated-balance'
-
             ).textContent =
-
                 formatMoney(
-
                     Math.abs(balance)
-
                 );
-
-
-
 
             status.textContent =
 
                 'Warning: Your entered estimates exceed your travel budget.';
 
-
-
-
             status.classList.add(
-
                 'over-budget'
-
             );
-
-
-
 
         } else {
 
-
-
-
-            /* =========================================
-               WITHIN BUDGET
-            ========================================= */
-
             getElement(
-
                 'balance-label'
-
             ).textContent =
-
                 'Budget Not Yet Allocated:';
 
-
-
-
             getElement(
-
                 'estimated-balance'
-
             ).textContent =
-
                 formatMoney(balance);
 
-
-
-
             if (count > 0) {
-
-
 
                 status.textContent =
 
                     'Your entered estimates are within budget. Check that all expected costs are included.';
 
-
-
             } else {
-
-
 
                 status.textContent =
 
                     'Enter your estimated expenses.';
-
-
-
             }
-
-
-
         }
 
-
-
+        return true;
     }
 
 
-
-
-    /* =========================================
-       AUTOMATIC CALCULATION
-    ========================================= */
+    /* =====================================
+       LIVE INPUT CALCULATION
+    ===================================== */
 
     inputs.forEach(function (input) {
-
-
 
         input.addEventListener(
 
             'input',
 
             calculateExpenses
-
         );
-
-
-
     });
 
 
+    /* =====================================
+       RESTORE SUGGESTED EXPENSES
+    ===================================== */
+
+    const resetButton = getElement(
+        'reset-expenses'
+    );
+
+    if (resetButton) {
+
+        resetButton.addEventListener(
+
+            'click',
+
+            function () {
+
+                inputs.forEach(function (input) {
+
+                    input.value =
+                        input.dataset.suggested;
+
+                    input.setCustomValidity('');
+                });
+
+                calculateExpenses();
+            }
+        );
+    }
 
 
-    /* Initial calculation */
+    /* =====================================
+       VALIDATE BEFORE SAVING
+    ===================================== */
+
+    if (saveForm) {
+
+        saveForm.addEventListener(
+
+            'submit',
+
+            function (event) {
+
+                if (!calculateExpenses()) {
+
+                    event.preventDefault();
+
+                    saveForm.reportValidity();
+                }
+            }
+        );
+    }
+
+
+    /* INITIAL CALCULATION */
 
     calculateExpenses();
-
-
 
 })();
 
 </script>
-
-
 
 </body>
 
