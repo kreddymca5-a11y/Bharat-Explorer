@@ -24,3 +24,4 @@ Thumbs.db
 /images/5d61c35cd86eefc82cd9e1ce3f3b1c82.jpg
 # Destination photos - publication permission not yet verified
 /images/*.jpg
+/images/

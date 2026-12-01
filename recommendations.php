@@ -1,6 +1,7 @@
 <?php
 session_start();
 
+// Allow only logged-in users.
 if (!isset($_SESSION["user_id"])) {
     header("Location: login.php");
     exit;
@@ -11,7 +12,7 @@ require_once __DIR__ . '/php/db_connection.php';
 function escapeHtml($value) {
     return htmlspecialchars(
         (string)($value ?? ''),
-        ENT_QUOTES,
+        ENT_QUOTES | ENT_SUBSTITUTE,
         'UTF-8'
     );
 }
@@ -22,7 +23,7 @@ $budget = filter_var(
     FILTER_VALIDATE_FLOAT
 );
 
-if ($budget === false || $budget <= 0) {
+if ($budget === false || !is_finite($budget) || $budget <= 0) {
     $budget = 10000;
 }
 
@@ -41,11 +42,13 @@ $recommendations = [];
 
 try {
 
-    // Get available categories
+    // Get categories from active destinations only.
     $categoryStmt = $conn->query(
         "SELECT DISTINCT category
          FROM destinations
-         WHERE category IS NOT NULL
+         WHERE is_active = 1
+           AND category IS NOT NULL
+           AND TRIM(category) <> ''
          ORDER BY category"
     );
 
@@ -53,11 +56,13 @@ try {
         PDO::FETCH_COLUMN
     );
 
-    // Get available states
+    // Get states from active destinations only.
     $stateStmt = $conn->query(
         "SELECT DISTINCT LOWER(TRIM(state))
          FROM destinations
-         WHERE state IS NOT NULL
+         WHERE is_active = 1
+           AND state IS NOT NULL
+           AND TRIM(state) <> ''
          ORDER BY LOWER(TRIM(state))"
     );
 
@@ -65,7 +70,8 @@ try {
         PDO::FETCH_COLUMN
     );
 
-    // Fetch destinations and ratings
+    // Fetch active destinations and their ratings.
+    // Archived destinations are excluded.
     $sql = "SELECT
                 d.*,
                 COALESCE(r.average_rating, 0)
@@ -81,7 +87,8 @@ try {
                 FROM reviews
                 GROUP BY destination_id
             ) r ON d.id = r.destination_id
-            WHERE d.estimated_cost IS NOT NULL
+            WHERE d.is_active = 1
+              AND d.estimated_cost IS NOT NULL
               AND d.estimated_cost >= 0
               AND d.estimated_cost <= :budget";
 
@@ -89,7 +96,7 @@ try {
         ':budget' => $budget
     ];
 
-    // Filter by travel interest
+    // Filter by travel interest.
     if ($category !== '') {
 
         $sql .= " AND d.category = :category";
@@ -97,7 +104,7 @@ try {
         $params[':category'] = $category;
     }
 
-    // Filter by preferred state
+    // Filter by preferred state.
     if ($state !== '') {
 
         $sql .= " AND LOWER(TRIM(d.state)) = :state";
@@ -112,26 +119,28 @@ try {
         PDO::FETCH_ASSOC
     );
 
-    // Rule-based recommendation algorithm
+    // Rule-based recommendation algorithm.
     foreach ($destinations as $destination) {
 
+        // Smart Recommendations uses estimated_cost.
+        // AI Travel Recommendations uses daily_cost_per_person.
         $cost = (float)$destination['estimated_cost'];
 
         $rating = (float)$destination['average_rating'];
 
-        // Budget affordability: maximum 40 points
+        // Budget affordability: maximum 40 points.
         $budgetScore = 40 * (1 - ($cost / $budget));
 
-        // Interest compatibility: maximum 30 points
+        // Interest compatibility: maximum 30 points.
         $interestScore = ($category !== '') ? 30 : 15;
 
-        // State compatibility: maximum 15 points
+        // State compatibility: maximum 15 points.
         $stateScore = ($state !== '') ? 15 : 7.5;
 
-        // Rating score: maximum 15 points
+        // Rating score: maximum 15 points.
         $ratingScore = ($rating / 5) * 15;
 
-        // Calculate final recommendation score
+        // Calculate final recommendation score.
         $score = $budgetScore
                + $interestScore
                + $stateScore
@@ -148,7 +157,7 @@ try {
         $recommendations[] = $destination;
     }
 
-    // Sort by highest recommendation score
+    // Sort by highest recommendation score.
     usort($recommendations, function ($a, $b) {
 
         return $b['score'] <=> $a['score']
@@ -724,7 +733,9 @@ try {
                         <p>
 
                             📍 <?= escapeHtml(
-                                ucwords($item['state'])
+                                ucwords(
+                                    (string)($item['state'] ?? '')
+                                )
                             ) ?>
 
                         </p>
