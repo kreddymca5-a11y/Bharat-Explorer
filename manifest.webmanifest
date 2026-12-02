@@ -1,13 +1,22 @@
 {
   "id": "./",
-  "name": "Bharat Explorer",
+  "name": "Bharat Explorer - Smart Tourism and Travel Planner",
   "short_name": "Bharat Explorer",
-  "description": "Explore destinations and plan trips across India.",
+  "description": "Explore incredible India, discover tourist destinations, plan intelligent itineraries, manage travel budgets and get weather-aware travel recommendations.",
+  "lang": "en-IN",
+  "dir": "ltr",
   "start_url": "./index.php",
   "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#f2f5f9",
   "theme_color": "#173b63",
+  "categories": [
+    "travel",
+    "lifestyle",
+    "navigation"
+  ],
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "icons/icon-192.png",
@@ -20,6 +29,32 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Explore Destinations",
+      "short_name": "Destinations",
+      "description": "Discover tourist destinations across India",
+      "url": "./destinations.php"
+    },
+    {
+      "name": "Plan Your Trip",
+      "short_name": "Trip Planner",
+      "description": "Create and manage travel plans",
+      "url": "./trip_planner.php"
+    },
+    {
+      "name": "Weather Recommendations",
+      "short_name": "Weather",
+      "description": "Check weather and travel suitability",
+      "url": "./weather.php"
+    },
+    {
+      "name": "Intelligent Itinerary",
+      "short_name": "Itinerary",
+      "description": "Generate intelligent travel itineraries",
+      "url": "./itinerary.php"
     }
   ]
 }

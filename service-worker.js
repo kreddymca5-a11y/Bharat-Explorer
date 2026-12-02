@@ -1,51 +1,295 @@
-const CACHE_NAME = "bharat-explorer-offline-v2";
-const OFFLINE_URL = new URL("offline.html", self.registration.scope).href;
+"use strict";
 
-// Cache only the public offline page.
+/*
+ * Bharat Explorer
+ * Progressive Web Application Service Worker
+ *
+ * Only public offline content is stored.
+ * Authenticated pages and private user data
+ * are not stored in the service worker cache.
+ */
+
+
+// ==========================================
+// 1. CACHE CONFIGURATION
+// ==========================================
+
+const CACHE_PREFIX = "bharat-explorer-offline-";
+
+const CACHE_VERSION = "v3";
+
+const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
+
+const APP_SCOPE = self.registration.scope;
+
+const OFFLINE_URL = new URL(
+    "offline.html",
+    APP_SCOPE
+).href;
+
+
+// ==========================================
+// 2. PUBLIC OFFLINE RESOURCES
+// ==========================================
+
+const OFFLINE_RESOURCES = [
+    OFFLINE_URL
+];
+
+
+// ==========================================
+// 3. SERVICE WORKER INSTALLATION
+// ==========================================
+
 self.addEventListener("install", (event) => {
+
     event.waitUntil(
-        caches.open(CACHE_NAME).then((cache) => {
-            return cache.add(
-                new Request(OFFLINE_URL, { cache: "reload" })
+
+        (async () => {
+
+            const cache = await caches.open(
+                CACHE_NAME
             );
-        })
+
+            const requests = OFFLINE_RESOURCES.map(
+                url => new Request(url, {
+                    cache: "reload",
+                    credentials: "omit"
+                })
+            );
+
+            await cache.addAll(requests);
+
+            console.log(
+                "[Bharat Explorer] Offline cache installed."
+            );
+
+        })()
+
     );
+
 });
+
+
+// ==========================================
+// 4. SERVICE WORKER ACTIVATION
+// ==========================================
 
 self.addEventListener("activate", (event) => {
+
     event.waitUntil(
-        caches.keys()
-            .then((keys) => Promise.all(
-                keys
-                    .filter((key) =>
-                        key.startsWith("bharat-explorer-offline-") &&
-                        key !== CACHE_NAME
-                    )
-                    .map((key) => caches.delete(key))
-            ))
-            .then(() => self.clients.claim())
+
+        (async () => {
+
+            const cacheNames = await caches.keys();
+
+            const outdatedCaches = cacheNames.filter(
+                name =>
+                    name.startsWith(CACHE_PREFIX) &&
+                    name !== CACHE_NAME
+            );
+
+            await Promise.all(
+
+                outdatedCaches.map(
+                    name => caches.delete(name)
+                )
+
+            );
+
+            await self.clients.claim();
+
+            console.log(
+                "[Bharat Explorer] Service worker activated."
+            );
+
+        })()
+
     );
+
 });
 
-// Use the network for pages. Show the offline page only if
-// a GET navigation fails to reach the network.
-self.addEventListener("fetch", (event) => {
-    const request = event.request;
-    const url = new URL(request.url);
+
+// ==========================================
+// 5. CONTROLLED APPLICATION UPDATES
+// ==========================================
+
+self.addEventListener("message", (event) => {
 
     if (
-        request.method !== "GET" ||
-        request.mode !== "navigate" ||
-        url.origin !== self.location.origin ||
-        !url.href.startsWith(self.registration.scope)
+        event.data &&
+        event.data.type === "SKIP_WAITING"
     ) {
-        return;
+
+        event.waitUntil(
+            self.skipWaiting()
+        );
+
     }
 
-    event.respondWith(
-        fetch(request).catch(async () => {
-            const cache = await caches.open(CACHE_NAME);
-            return (await cache.match(OFFLINE_URL)) || Response.error();
-        })
+});
+
+
+// ==========================================
+// 6. OFFLINE FALLBACK RESPONSE
+// ==========================================
+
+async function getOfflineResponse() {
+
+    try {
+
+        const cache = await caches.open(
+            CACHE_NAME
+        );
+
+        const cachedResponse = await cache.match(
+            OFFLINE_URL
+        );
+
+        if (cachedResponse) {
+
+            return cachedResponse;
+
+        }
+
+    } catch (error) {
+
+        console.warn(
+            "[Bharat Explorer] Offline cache unavailable."
+        );
+
+    }
+
+    return new Response(
+
+        `<!DOCTYPE html>
+        <html lang="en">
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport"
+                  content="width=device-width, initial-scale=1">
+            <title>Bharat Explorer - Offline</title>
+        </head>
+        <body style="
+            font-family: Arial, sans-serif;
+            text-align: center;
+            padding: 30px;
+            background: #f2f5f9;
+            color: #173b63;
+        ">
+            <h1>Bharat Explorer</h1>
+
+            <h2>You are offline</h2>
+
+            <p>
+                Please reconnect to the internet
+                and try again.
+            </p>
+
+            <button onclick="location.reload()">
+                Try Again
+            </button>
+        </body>
+        </html>`,
+
+        {
+            status: 503,
+
+            statusText: "Service Unavailable",
+
+            headers: {
+                "Content-Type": "text/html; charset=UTF-8",
+                "Cache-Control": "no-store"
+            }
+        }
+
     );
+
+}
+
+
+// ==========================================
+// 7. NETWORK-FIRST NAVIGATION
+// ==========================================
+
+async function handleNavigation(request) {
+
+    try {
+
+        // Always request a fresh page from the server.
+        // Do not store authenticated PHP responses.
+
+        return await fetch(request, {
+            cache: "no-store"
+        });
+
+    } catch (error) {
+
+        // Show only the public offline page
+        // when the network is unavailable.
+
+        return await getOfflineResponse();
+
+    }
+
+}
+
+
+// ==========================================
+// 8. FETCH EVENT HANDLING
+// ==========================================
+
+self.addEventListener("fetch", (event) => {
+
+    const request = event.request;
+
+    const url = new URL(request.url);
+
+
+    // Ignore POST, PUT, DELETE and other
+    // non-GET requests.
+
+    if (request.method !== "GET") {
+
+        return;
+
+    }
+
+
+    // Ignore external websites and APIs.
+
+    if (url.origin !== self.location.origin) {
+
+        return;
+
+    }
+
+
+    // Ignore requests outside this application.
+
+    if (!url.href.startsWith(APP_SCOPE)) {
+
+        return;
+
+    }
+
+
+    // Only handle page navigation requests.
+
+    if (request.mode !== "navigate") {
+
+        return;
+
+    }
+
+
+    // Use the network first.
+    // Never cache the returned PHP page.
+
+    event.respondWith(
+
+        handleNavigation(request)
+
+    );
+
 });
