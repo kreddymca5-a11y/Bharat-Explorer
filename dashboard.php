@@ -679,6 +679,11 @@ $cards = [
 
     </style>
 
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#173b63">
+    <link rel="icon" type="image/png" href="icons/icon-192.png">
+    <link rel="stylesheet" href="css/pwa.css">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
 </head>
 
 <body>
@@ -772,6 +777,74 @@ $cards = [
 
 
 <main class="container">
+    <!-- Bharat Explorer PWA Panel -->
+    <section
+        id="pwaPanel"
+        class="pwa-panel"
+        aria-labelledby="pwaHeading"
+        hidden>
+
+        <h3 id="pwaHeading">Bharat Explorer App</h3>
+
+        <p
+            id="pwaStatus"
+            class="pwa-status"
+            role="status"
+            aria-live="polite">
+            Checking application availability...
+        </p>
+
+        <div class="pwa-actions">
+
+            <button
+                type="button"
+                id="pwaInstallButton"
+                class="pwa-button"
+                hidden>
+                Install Bharat Explorer
+            </button>
+
+            <button
+                type="button"
+                id="pwaUpdateButton"
+                class="pwa-button pwa-update-button"
+                hidden>
+                Update Application
+            </button>
+
+        </div>
+
+        <details id="pwaInstallHelp" class="pwa-help" hidden>
+
+            <summary>How to install Bharat Explorer</summary>
+
+            <p>
+                <strong>Android:</strong>
+                Open the browser menu and look for
+                Install app or Add to Home screen.
+            </p>
+
+            <p>
+                <strong>iPhone or iPad:</strong>
+                Open Safari, select Share and then
+                Add to Home Screen.
+            </p>
+
+            <p>
+                <strong>Desktop:</strong>
+                Look for the installation icon in the
+                address bar or the browser menu.
+            </p>
+
+            <p>
+                Installation availability depends on your
+                browser and device. Travel information and
+                account features require a server connection.
+            </p>
+
+        </details>
+
+    </section>
 
 
     <!-- =====================================
@@ -1103,6 +1176,7 @@ $cards = [
 
 </footer>
 
+<script src="js/pwa.js" defer></script>
 </body>
 
 </html>

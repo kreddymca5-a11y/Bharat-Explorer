@@ -1,12 +1,21 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
+
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Offline - Bharat Explorer</title>
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
     <meta name="theme-color" content="#173b63">
 
+    <meta name="robots" content="noindex">
+
+    <title>Offline - Bharat Explorer</title>
+
     <style>
+
         * {
             box-sizing: border-box;
         }
@@ -14,6 +23,7 @@
         body {
             margin: 0;
             min-height: 100vh;
+            min-height: 100dvh;
             display: grid;
             place-items: center;
             padding: 20px;
@@ -22,57 +32,353 @@
             color: #173b63;
         }
 
-        main {
-            max-width: 420px;
-            padding: 32px;
-            text-align: center;
+        .offline-card {
+            width: 100%;
+            max-width: 460px;
+            padding: 35px;
             background: white;
-            border-radius: 16px;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+            border-radius: 20px;
+            text-align: center;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.1);
         }
 
-        p {
-            line-height: 1.6;
+        .offline-icon {
+            width: 85px;
+            height: 85px;
+            margin: 0 auto 20px;
+            display: grid;
+            place-items: center;
+            border-radius: 50%;
+            background: #e8eff7;
         }
 
-        button {
+        .offline-icon svg {
+            width: 45px;
+            height: 45px;
+            stroke: #173b63;
+        }
+
+        h1 {
+            margin: 0 0 8px;
+            font-size: 28px;
+        }
+
+        .subtitle {
+            margin: 0 0 20px;
+            color: #64748b;
+            font-size: 14px;
+        }
+
+        .connection-status {
             display: inline-block;
-            margin-top: 12px;
-            padding: 12px 24px;
-            border: 0;
-            border-radius: 8px;
+            padding: 8px 14px;
+            border-radius: 20px;
+            background: #fff3cd;
+            color: #856404;
+            font-size: 13px;
+            font-weight: bold;
+        }
+
+        .connection-status.online {
+            background: #d1e7dd;
+            color: #146c43;
+        }
+
+        h2 {
+            margin: 22px 0 12px;
+            font-size: 23px;
+        }
+
+        .description {
+            color: #64748b;
+            font-size: 15px;
+            line-height: 1.7;
+        }
+
+        .feature-box {
+            margin: 24px 0;
+            padding: 18px;
+            background: #f2f5f9;
+            border-radius: 12px;
+            text-align: left;
+        }
+
+        .feature-box h3 {
+            margin: 0 0 12px;
+            font-size: 15px;
+        }
+
+        .feature-box ul {
+            padding-left: 20px;
+            margin: 0;
+            color: #475569;
+            font-size: 14px;
+            line-height: 1.9;
+        }
+
+        .retry-button {
+            width: 100%;
+            min-height: 48px;
+            padding: 14px 20px;
+            border: none;
+            border-radius: 10px;
             background: #173b63;
             color: white;
-            font: inherit;
+            font-size: 16px;
             font-weight: bold;
             cursor: pointer;
+            transition: background 0.2s;
         }
 
-        button:hover {
+        .retry-button:hover {
             background: #12558b;
         }
 
-        button:focus-visible {
+        .retry-button:focus-visible {
             outline: 3px solid #1769aa;
-            outline-offset: 3px;
+            outline-offset: 4px;
         }
+
+        .retry-button:disabled {
+            opacity: 0.7;
+            cursor: wait;
+        }
+
+        .connection-message {
+            min-height: 20px;
+            margin-top: 15px;
+            color: #64748b;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        footer {
+            margin-top: 22px;
+            padding-top: 18px;
+            border-top: 1px solid #e2e8f0;
+            color: #64748b;
+            font-size: 13px;
+        }
+
+        @media (max-width: 480px) {
+
+            body {
+                padding: 15px;
+            }
+
+            .offline-card {
+                padding: 25px 20px;
+            }
+
+            h1 {
+                font-size: 25px;
+            }
+
+            h2 {
+                font-size: 21px;
+            }
+
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            * {
+                transition: none !important;
+            }
+
+        }
+
     </style>
+
 </head>
 
 <body>
-    <main>
-        <h1>Bharat Explorer</h1>
-        <h2>Unable to connect</h2>
 
-        <p>
-            Please check your connection and try again.
-            Login, bookings, and trip information require a connection
-            to the Bharat Explorer server.
+    <main class="offline-card">
+
+        <div class="offline-icon">
+
+            <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true">
+
+                <path d="M2 2L22 22"/>
+
+                <path d="M8.5 8.5A10 10 0 0 1 22 10"/>
+
+                <path d="M2 10A15 15 0 0 1 5 8"/>
+
+                <path d="M5 13A10 10 0 0 1 9 11"/>
+
+                <path d="M10 16A4 4 0 0 1 14 16"/>
+
+                <circle cx="12" cy="20" r="0.7"/>
+
+            </svg>
+
+        </div>
+
+        <h1>Bharat Explorer</h1>
+
+        <p class="subtitle">
+            Smart Tourism &amp; Travel Planner
         </p>
 
-        <button type="button" onclick="location.reload()">
+        <div
+            id="connectionStatus"
+            class="connection-status"
+            role="status"
+            aria-live="polite">
+
+            Connection unavailable
+
+        </div>
+
+        <h2>Unable to connect</h2>
+
+        <p class="description">
+
+            Your next adventure is waiting.
+            Please reconnect to continue exploring India.
+
+        </p>
+
+        <section class="feature-box">
+
+            <h3>Features requiring a connection</h3>
+
+            <ul>
+
+                <li>Destination exploration</li>
+
+                <li>Hotel and destination bookings</li>
+
+                <li>Intelligent trip planning</li>
+
+                <li>Saved itineraries and expenses</li>
+
+                <li>Live weather recommendations</li>
+
+                <li>Account and profile management</li>
+
+            </ul>
+
+        </section>
+
+        <button
+            type="button"
+            id="retryButton"
+            class="retry-button">
+
             Try Again
+
         </button>
+
+        <p
+            id="connectionMessage"
+            class="connection-message"
+            role="status"
+            aria-live="polite">
+
+            Check your network or server connection.
+
+        </p>
+
+        <footer>
+
+            Explore India. Travel smarter.
+
+        </footer>
+
     </main>
+
+    <script>
+
+        "use strict";
+
+        const connectionStatus =
+            document.getElementById("connectionStatus");
+
+        const connectionMessage =
+            document.getElementById("connectionMessage");
+
+        const retryButton =
+            document.getElementById("retryButton");
+
+
+        function updateConnectionStatus() {
+
+            if (navigator.onLine) {
+
+                connectionStatus.textContent =
+                    "Network available";
+
+                connectionStatus.classList.add("online");
+
+                connectionMessage.textContent =
+                    "Select Try Again to reconnect to the server.";
+
+            } else {
+
+                connectionStatus.textContent =
+                    "You are offline";
+
+                connectionStatus.classList.remove("online");
+
+                connectionMessage.textContent =
+                    "Please check your network connection.";
+
+            }
+
+        }
+
+
+        retryButton.addEventListener("click", () => {
+
+            retryButton.disabled = true;
+
+            retryButton.textContent =
+                "Reconnecting...";
+
+            connectionMessage.textContent =
+                "Attempting to reconnect to Bharat Explorer.";
+
+            window.location.reload();
+
+        });
+
+
+        window.addEventListener(
+            "online",
+            updateConnectionStatus
+        );
+
+
+        window.addEventListener(
+            "offline",
+            updateConnectionStatus
+        );
+
+
+        window.addEventListener("pageshow", () => {
+
+            retryButton.disabled = false;
+
+            retryButton.textContent = "Try Again";
+
+            updateConnectionStatus();
+
+        });
+
+
+        updateConnectionStatus();
+
+    </script>
+
 </body>
+
 </html>

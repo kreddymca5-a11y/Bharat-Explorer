@@ -93,6 +93,8 @@ if (isset($_SESSION["user_id"])) {
             outline-offset: 3px;
         }
     </style>
+    <link rel="stylesheet" href="css/pwa.css">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
 </head>
 <body>
 
@@ -115,23 +117,77 @@ if (isset($_SESSION["user_id"])) {
         <a href="register.php" class="button secondary">
             Create Account
         </a>
-    </main>
+        <!-- Bharat Explorer PWA Panel -->
+    <section
+        id="pwaPanel"
+        class="pwa-panel"
+        aria-labelledby="pwaHeading"
+        hidden>
 
-    <!-- Register the Bharat Explorer service worker. -->
-    <script>
-        if ("serviceWorker" in navigator) {
-            window.addEventListener("load", () => {
-                navigator.serviceWorker
-                    .register("./service-worker.js")
-                    .catch((error) => {
-                        console.error(
-                            "Service worker registration failed:",
-                            error
-                        );
-                    });
-            });
-        }
-    </script>
+        <h3 id="pwaHeading">Bharat Explorer App</h3>
+
+        <p
+            id="pwaStatus"
+            class="pwa-status"
+            role="status"
+            aria-live="polite">
+            Checking application availability...
+        </p>
+
+        <div class="pwa-actions">
+
+            <button
+                type="button"
+                id="pwaInstallButton"
+                class="pwa-button"
+                hidden>
+                Install Bharat Explorer
+            </button>
+
+            <button
+                type="button"
+                id="pwaUpdateButton"
+                class="pwa-button pwa-update-button"
+                hidden>
+                Update Application
+            </button>
+
+        </div>
+
+        <details id="pwaInstallHelp" class="pwa-help" hidden>
+
+            <summary>How to install Bharat Explorer</summary>
+
+            <p>
+                <strong>Android:</strong>
+                Open the browser menu and look for
+                Install app or Add to Home screen.
+            </p>
+
+            <p>
+                <strong>iPhone or iPad:</strong>
+                Open Safari, select Share and then
+                Add to Home Screen.
+            </p>
+
+            <p>
+                <strong>Desktop:</strong>
+                Look for the installation icon in the
+                address bar or the browser menu.
+            </p>
+
+            <p>
+                Installation availability depends on your
+                browser and device. Travel information and
+                account features require a server connection.
+            </p>
+
+        </details>
+
+    </section>
+</main>
+
+    <script src="js/pwa.js" defer></script>
 
 </body>
 </html>
