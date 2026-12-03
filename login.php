@@ -10,7 +10,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $email_input = $_POST["email"] ?? "";
     $password_input = $_POST["password"] ?? "";
 
-    // Reject invalid input types before using trim() or password_verify().
+    // Reject invalid input types.
     if (
         !is_string($email_input) ||
         !is_string($password_input)
@@ -54,14 +54,15 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                      * SESSION SECURITY FIX
                      *
                      * Remove all data from the previous session.
-                     * This includes any existing admin_id, admin_name,
-                     * user details, and CSRF token.
+                     * This includes existing admin details,
+                     * user details and CSRF tokens.
                      *
-                     * Do this only after verifying the user's password.
+                     * Do this only after verifying the password.
                      */
+
                     $_SESSION = [];
 
-                    // Create a fresh session ID for this login.
+                    // Create a fresh session ID.
                     if (!session_regenerate_id(true)) {
 
                         http_response_code(500);
@@ -72,11 +73,11 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                         );
                     }
 
-                    // Store only the newly authenticated user's details.
+                    // Store authenticated user details.
                     $_SESSION["user_id"] = (int) $user["id"];
                     $_SESSION["user_name"] = $user["name"];
 
-                    // Redirect to the normal-user dashboard.
+                    // Redirect to the user dashboard.
                     header("Location: dashboard.php", true, 303);
                     exit;
 
@@ -88,13 +89,18 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             } catch (PDOException $e) {
 
-                error_log("User login error: " . $e->getMessage());
+                error_log(
+                    "User login error: " . $e->getMessage()
+                );
 
                 $error = "Login failed. Please try again.";
 
             }
+
         }
+
     }
+
 }
 ?>
 
@@ -110,7 +116,16 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         content="width=device-width, initial-scale=1.0"
     >
 
+    <meta name="description"
+          content="Log in to your Bharat Explorer account to manage travel plans, saved itineraries and estimated travel expenses.">
+
+    <meta name="theme-color" content="#173b63">
+
     <title>Login - Bharat Explorer</title>
+
+    <link rel="icon"
+          type="image/png"
+          href="icons/icon-192.png">
 
     <style>
 
@@ -122,33 +137,74 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             font-family: Arial, sans-serif;
             background: #f2f5f9;
             display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            min-height: 100dvh;
+            margin: 0;
+            color: #334155;
+        }
+
+        .page-content {
+            flex: 1;
+            display: flex;
             justify-content: center;
             align-items: center;
-            min-height: 100vh;
-            margin: 0;
+            padding: 30px 20px;
         }
 
         .container {
             background: white;
             padding: 35px;
             border-radius: 12px;
-            width: 350px;
-            max-width: 90%;
+            width: 420px;
+            max-width: 100%;
             box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+
+        .logo-container {
+            text-align: center;
+        }
+
+        .logo {
+            width: 85px;
+            height: 85px;
+            border-radius: 18px;
         }
 
         h2 {
             text-align: center;
             color: #173b63;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #64748b;
+            font-size: 14px;
+            line-height: 1.6;
+            margin-bottom: 25px;
+        }
+
+        label {
+            display: block;
+            font-size: 14px;
+            font-weight: bold;
+            color: #173b63;
+            margin-top: 12px;
         }
 
         input {
             width: 100%;
             padding: 12px;
-            margin: 10px 0;
+            margin: 8px 0 12px;
             border: 1px solid #ccc;
             border-radius: 5px;
             font: inherit;
+        }
+
+        input:focus {
+            outline: 2px solid #1769aa;
+            border-color: #1769aa;
         }
 
         button {
@@ -160,20 +216,158 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             border-radius: 5px;
             cursor: pointer;
             font: inherit;
+            font-weight: bold;
+            margin-top: 10px;
         }
 
         button:hover {
             background: #12558b;
         }
 
+        button:focus-visible,
+        a:focus-visible {
+            outline: 3px solid #f58220;
+            outline-offset: 3px;
+        }
+
         .error {
-            color: red;
+            color: #b91c1c;
+            background: #fef2f2;
+            padding: 12px;
+            border-radius: 6px;
             text-align: center;
+            font-size: 14px;
         }
 
         .register-link {
             text-align: center;
             margin-top: 20px;
+            font-size: 14px;
+        }
+
+        a {
+            color: #1769aa;
+        }
+
+        .register-link a {
+            font-weight: bold;
+            text-decoration: none;
+        }
+
+        .register-link a:hover {
+            text-decoration: underline;
+        }
+
+        .home-link {
+            text-align: center;
+            margin-top: 15px;
+            font-size: 14px;
+        }
+
+        .home-link a {
+            text-decoration: none;
+            font-weight: bold;
+        }
+
+        .home-link a:hover {
+            text-decoration: underline;
+        }
+
+        .project-notice {
+            margin-top: 25px;
+            padding: 15px;
+            background: #f2f5f9;
+            border-left: 4px solid #1769aa;
+            border-radius: 6px;
+            font-size: 13px;
+            line-height: 1.7;
+        }
+
+        .project-notice strong {
+            display: block;
+            color: #173b63;
+            margin-bottom: 5px;
+        }
+
+        /* Website transparency footer */
+
+        .site-footer {
+            background: #173b63;
+            color: white;
+            padding: 25px 20px;
+            text-align: center;
+        }
+
+        .footer-container {
+            max-width: 1050px;
+            margin: 0 auto;
+        }
+
+        .footer-links {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 15px 25px;
+            margin-bottom: 20px;
+        }
+
+        .footer-links a {
+            color: white;
+            font-size: 14px;
+            font-weight: bold;
+            text-decoration: none;
+        }
+
+        .footer-links a:hover {
+            text-decoration: underline;
+        }
+
+        .footer-divider {
+            border: 0;
+            border-top: 1px solid rgba(255,255,255,0.25);
+            margin: 20px 0;
+        }
+
+        .footer-project {
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .footer-contact {
+            color: #dbeafe;
+            font-size: 13px;
+            line-height: 1.7;
+        }
+
+        .footer-contact a {
+            color: white;
+            overflow-wrap: anywhere;
+        }
+
+        .footer-copyright {
+            color: #dbeafe;
+            font-size: 12px;
+            margin-bottom: 0;
+        }
+
+        @media (max-width: 600px) {
+
+            .page-content {
+                padding: 20px 15px;
+            }
+
+            .container {
+                padding: 25px 20px;
+            }
+
+            .footer-links {
+                gap: 12px 18px;
+            }
+
+            .footer-links a {
+                font-size: 13px;
+            }
+
         }
 
     </style>
@@ -182,59 +376,171 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
 <body>
 
-<div class="container">
+<div class="page-content">
 
-    <h2>Bharat Explorer Login</h2>
+    <main class="container">
 
-    <?php if ($error !== ""): ?>
+        <div class="logo-container">
 
-        <p class="error" role="alert">
-            <?= htmlspecialchars(
-                $error,
-                ENT_QUOTES | ENT_SUBSTITUTE,
-                "UTF-8"
-            ) ?>
+            <img
+                src="icons/icon-192.png"
+                alt="Bharat Explorer logo"
+                class="logo"
+            >
+
+        </div>
+
+        <h2>Bharat Explorer Login</h2>
+
+        <p class="subtitle">
+
+            Smart Tourism &amp; Travel Planner
+
         </p>
 
-    <?php endif; ?>
+        <?php if ($error !== ""): ?>
 
-    <form method="POST" action="login.php">
+            <p class="error" role="alert">
 
-        <input
-            type="email"
-            name="email"
-            placeholder="Email Address"
-            aria-label="Email Address"
-            autocomplete="username"
-            required
-        >
+                <?= htmlspecialchars(
+                    $error,
+                    ENT_QUOTES | ENT_SUBSTITUTE,
+                    "UTF-8"
+                ) ?>
 
-        <input
-            type="password"
-            name="password"
-            placeholder="Password"
-            aria-label="Password"
-            autocomplete="current-password"
-            required
-        >
+            </p>
 
-        <button type="submit">
-            Login
-        </button>
+        <?php endif; ?>
 
-    </form>
+        <form method="POST" action="login.php">
 
-    <div class="register-link">
+            <label for="email">
+                Email Address
+            </label>
 
-        Don't have an account?
+            <input
+                type="email"
+                id="email"
+                name="email"
+                placeholder="Enter your email address"
+                autocomplete="username"
+                required
+            >
 
-        <a href="register.php">
-            Register Here
-        </a>
+            <label for="password">
+                Password
+            </label>
+
+            <input
+                type="password"
+                id="password"
+                name="password"
+                placeholder="Enter your password"
+                autocomplete="current-password"
+                required
+            >
+
+            <button type="submit">
+                Login
+            </button>
+
+        </form>
+
+        <div class="register-link">
+
+            Don't have an account?
+
+            <a href="register.php">
+                Register Here
+            </a>
+
+        </div>
+
+        <div class="home-link">
+
+            <a href="index.php">
+                &larr; Back to Home
+            </a>
+
+        </div>
+
+        <div class="project-notice">
+
+            <strong>About Bharat Explorer</strong>
+
+            Bharat Explorer is an independent academic
+            tourism and travel planning project.
+
+            It is not an official government tourism
+            website or commercial travel agency.
+
+            Booking features are for demonstration
+            purposes, and no online payments are processed.
+
+        </div>
+
+    </main>
+
+</div>
+
+<!-- Website Transparency Footer -->
+
+<footer class="site-footer">
+
+    <div class="footer-container">
+
+        <nav
+            class="footer-links"
+            aria-label="Website information">
+
+            <a href="about.php">
+                About Us
+            </a>
+
+            <a href="privacy_policy.php">
+                Privacy Policy
+            </a>
+
+            <a href="terms_conditions.php">
+                Terms &amp; Conditions
+            </a>
+
+            <a href="contact.php">
+                Contact Us
+            </a>
+
+        </nav>
+
+        <hr class="footer-divider">
+
+        <p class="footer-project">
+
+            Independent Academic Tourism Project
+
+        </p>
+
+        <p class="footer-contact">
+
+            Support:
+
+            <a href="mailto:bharatexplorer.project@gmail.com">
+
+                bharatexplorer.project@gmail.com
+
+            </a>
+
+        </p>
+
+        <p class="footer-copyright">
+
+            &copy; <?= date("Y") ?> Bharat Explorer.
+            All rights reserved.
+
+        </p>
 
     </div>
 
-</div>
+</footer>
 
 </body>
 
