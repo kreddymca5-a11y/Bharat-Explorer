@@ -107,8 +107,8 @@ $smartCards = [
     [
         'icon' => "\u{1F4B0}",
         'title' => 'Smart Budget Planner',
-        'description' => 'Automatically distribute your travel budget across accommodation, food, transport and sightseeing. Review daily estimates and adjust expenses.',
-        'url' => 'itinerary.php',
+        'description' => 'Automatically distribute your travel budget across accommodation, food, transport and sightseeing. Review daily budget estimates.',
+        'url' => 'budget_planner.php',
         'button' => 'Plan Your Budget',
         'style' => 'budget-button'
     ],
