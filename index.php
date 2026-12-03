@@ -15,7 +15,7 @@ if (isset($_SESSION["user_id"])) {
 
     <title>Bharat Explorer</title>
 
-    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
     <meta name="theme-color" content="#173b63">
     <link rel="icon" type="image/png" href="icons/icon-192.png">
 

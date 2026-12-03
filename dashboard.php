@@ -679,7 +679,7 @@ $cards = [
 
     </style>
 
-    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
     <meta name="theme-color" content="#173b63">
     <link rel="icon" type="image/png" href="icons/icon-192.png">
     <link rel="stylesheet" href="css/pwa.css">
