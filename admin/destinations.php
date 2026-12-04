@@ -7,8 +7,11 @@ if (!isset($_SESSION["admin_id"])) {
     exit;
 }
 
+// Database connection and reusable image helper.
 require_once __DIR__ . '/../php/db_connection.php';
+require_once __DIR__ . '/../php/image_helper.php';
 
+// Escape HTML output safely.
 function escapeHtml($value): string
 {
     return htmlspecialchars(
@@ -166,10 +169,14 @@ if ($error === "" && isset($_GET["error"])) {
 
     <meta charset="UTF-8">
 
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
 
-    <title>Manage Destinations - Bharat Explorer</title>
+    <title>
+        Manage Destinations - Bharat Explorer
+    </title>
 
     <style>
 
@@ -201,7 +208,9 @@ if ($error === "" && isset($_GET["error"])) {
             text-align: center;
         }
 
-        /* Navigation buttons */
+        /* ======================================
+           NAVIGATION BUTTONS
+           ====================================== */
 
         .top-actions {
             display: flex;
@@ -246,10 +255,13 @@ if ($error === "" && isset($_GET["error"])) {
             background: #146c43;
         }
 
-        /* Destination cards */
+        /* ======================================
+           DESTINATION CARDS
+           ====================================== */
 
         .grid {
             display: grid;
+
             grid-template-columns:
                 repeat(
                     auto-fit,
@@ -270,12 +282,34 @@ if ($error === "" && isset($_GET["error"])) {
             flex-direction: column;
         }
 
+        /* ======================================
+           DESTINATION IMAGE SYSTEM
+           ====================================== */
+
         .card img {
             display: block;
             width: 100%;
             height: 190px;
             object-fit: cover;
+            background: #e7eff7;
         }
+
+        .card img.placeholder-image {
+            object-fit: contain;
+        }
+
+        .image-notice {
+            background: #fff4df;
+            color: #854d0e;
+            padding: 9px 12px;
+            font-size: 12px;
+            text-align: center;
+            border-bottom: 1px solid #f1d9ad;
+        }
+
+        /* ======================================
+           DESTINATION INFORMATION
+           ====================================== */
 
         .content {
             padding: 20px;
@@ -322,7 +356,9 @@ if ($error === "" && isset($_GET["error"])) {
             font-weight: bold;
         }
 
-        /* Recommendation details */
+        /* ======================================
+           RECOMMENDATION DETAILS
+           ====================================== */
 
         .recommendation-details {
             background: #f2f6fb;
@@ -369,7 +405,9 @@ if ($error === "" && isset($_GET["error"])) {
             color: #1769aa;
         }
 
-        /* Recommendation eligibility */
+        /* ======================================
+           RECOMMENDATION ELIGIBILITY
+           ====================================== */
 
         .eligibility {
             margin-top: 12px;
@@ -406,7 +444,9 @@ if ($error === "" && isset($_GET["error"])) {
             margin-top: 20px;
         }
 
-        /* Destination action buttons */
+        /* ======================================
+           DESTINATION ACTION BUTTONS
+           ====================================== */
 
         .actions {
             display: flex;
@@ -455,7 +495,9 @@ if ($error === "" && isset($_GET["error"])) {
             color: #555;
         }
 
-        /* Mobile responsive navigation */
+        /* ======================================
+           MOBILE RESPONSIVE DESIGN
+           ====================================== */
 
         @media (max-width: 600px) {
 
@@ -602,10 +644,6 @@ if ($error === "" && isset($_GET["error"])) {
                     (string) ($destination["name"] ?? "")
                 );
 
-                $image = trim(
-                    (string) ($destination["image"] ?? "")
-                );
-
                 $category = (string) (
                     $destination["category"] ?? ""
                 );
@@ -623,17 +661,34 @@ if ($error === "" && isset($_GET["error"])) {
                     ? $name
                     : "Destination #" . $id;
 
-                // Check whether the image is a local file.
-                $has_image =
-                    $image !== "" &&
-                    $image !== "." &&
-                    $image !== ".." &&
-                    !str_contains($image, "/") &&
-                    !str_contains($image, "\\") &&
-                    !str_contains($image, "\0") &&
-                    is_file(
-                        __DIR__ . "/../images/" . $image
-                    );
+                // ==================================
+                // RESOLVE DESTINATION IMAGE SAFELY
+                // ==================================
+
+                $resolved_image = getDestinationImage(
+                    $destination["image"] ?? null
+                );
+
+                $is_placeholder = (
+                    $resolved_image ===
+                    'assets/destination-placeholder.svg'
+                );
+
+                // This page is inside the admin folder.
+                // Move one directory up to access images.
+
+                $image_url = '../' . $resolved_image;
+
+                $image_alt = $is_placeholder
+
+                    ? "Destination photo unavailable: " .
+                        $display_name
+
+                    : $display_name;
+
+                // ==================================
+                // CHECK RECOMMENDATION ELIGIBILITY
+                // ==================================
 
                 // Check supported category.
                 $valid_category = in_array(
@@ -679,19 +734,34 @@ if ($error === "" && isset($_GET["error"])) {
 
                 <article class="card">
 
-                    <?php if ($has_image): ?>
+                    <!-- Destination image with fallback -->
 
-                        <img
-                            src="../images/<?= escapeHtml(
-                                rawurlencode($image)
-                            ) ?>"
-                            alt="<?= escapeHtml(
-                                $display_name
-                            ) ?>"
-                            loading="lazy"
-                        >
+                    <img
+                        src="<?= escapeHtml($image_url) ?>"
 
-                    <?php endif; ?>
+                        alt="<?= escapeHtml($image_alt) ?>"
+
+                        class="<?= $is_placeholder
+                            ? "placeholder-image"
+                            : "destination-image" ?>"
+
+                        data-destination-name="<?= escapeHtml(
+                            $display_name
+                        ) ?>"
+
+                        loading="lazy"
+                    >
+
+                    <!-- Inform administrators of missing images -->
+
+                    <div
+                        class="image-notice"
+                        <?= $is_placeholder ? "" : "hidden" ?>
+                    >
+
+                        Photo unavailable. Use Edit to add a photo.
+
+                    </div>
 
                     <div class="content">
 
@@ -927,6 +997,78 @@ if ($error === "" && isset($_GET["error"])) {
     <?php endif; ?>
 
 </main>
+
+<script>
+
+"use strict";
+
+// ==========================================
+// BROWSER-LEVEL DESTINATION IMAGE FALLBACK
+// ==========================================
+
+const placeholderImage =
+    "../assets/destination-placeholder.svg";
+
+function applyImageFallback(image) {
+
+    // Prevent an infinite fallback loop.
+    if (
+        image.getAttribute("src") === placeholderImage
+    ) {
+        return;
+    }
+
+    const destinationName =
+        image.dataset.destinationName || "Destination";
+
+    image.classList.remove("destination-image");
+
+    image.classList.add("placeholder-image");
+
+    image.alt =
+        "Destination photo unavailable: " +
+        destinationName;
+
+    const card = image.closest(".card");
+
+    if (card) {
+
+        const notice =
+            card.querySelector(".image-notice");
+
+        if (notice) {
+
+            notice.hidden = false;
+        }
+    }
+
+    image.src = placeholderImage;
+}
+
+// Handle damaged or unavailable image files.
+
+document.querySelectorAll(".card img").forEach(image => {
+
+    image.addEventListener("error", () => {
+
+        applyImageFallback(image);
+
+    });
+
+    // Handle images that failed before the listener
+    // was attached.
+
+    if (
+        image.complete &&
+        image.naturalWidth === 0
+    ) {
+
+        applyImageFallback(image);
+    }
+
+});
+
+</script>
 
 </body>
 

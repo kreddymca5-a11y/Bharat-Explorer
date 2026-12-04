@@ -8,6 +8,7 @@ if (!isset($_SESSION["user_id"])) {
 }
 
 require_once __DIR__ . '/php/db_connection.php';
+require_once __DIR__ . '/php/image_helper.php';
 
 function escapeHtml($value) {
     return htmlspecialchars(
@@ -339,9 +340,15 @@ try {
         }
 
         .destination-image {
+            display: block;
             width: 100%;
             height: 220px;
             object-fit: cover;
+            background: #e7eff7;
+        }
+
+        .destination-image.placeholder-image {
+            object-fit: contain;
         }
 
         .card-content {
@@ -698,23 +705,33 @@ try {
 
                 <?php
 
-                $image = basename(
-                    (string)($item['image'] ?? '')
+                // Resolve the destination image safely.
+                $imageUrl = getDestinationImage(
+                    $item['image'] ?? null
                 );
+
+                $isPlaceholder = (
+                    $imageUrl === 'assets/destination-placeholder.svg'
+                );
+
+                $imageAlt = $isPlaceholder
+                    ? 'Destination photo unavailable: ' . $item['name']
+                    : $item['name'];
 
                 ?>
 
                 <div class="destination-card">
 
-                    <?php if ($image !== ''): ?>
+                    <!-- Destination image with fallback -->
 
-                        <img
-                            src="images/<?= escapeHtml(rawurlencode($image)) ?>"
-                            alt="<?= escapeHtml($item['name']) ?>"
-                            class="destination-image"
-                            loading="lazy">
-
-                    <?php endif; ?>
+                    <img
+                        src="<?= escapeHtml($imageUrl) ?>"
+                        alt="<?= escapeHtml($imageAlt) ?>"
+                        class="destination-image<?= $isPlaceholder
+                            ? ' placeholder-image'
+                            : '' ?>"
+                        loading="lazy"
+                    >
 
                     <div class="card-content">
 

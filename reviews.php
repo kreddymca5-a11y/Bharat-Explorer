@@ -8,6 +8,7 @@ if (!isset($_SESSION["user_id"])) {
 }
 
 require_once __DIR__ . '/php/db_connection.php';
+require_once __DIR__ . '/php/image_helper.php';
 
 $user_id = (int) $_SESSION["user_id"];
 
@@ -40,6 +41,7 @@ function redirectToReviews(int $destination_id): void
         true,
         303
     );
+
     exit;
 }
 
@@ -68,6 +70,7 @@ $method = $_SERVER["REQUEST_METHOD"];
 
 // Verify CSRF before processing a POST request.
 if ($method === "POST") {
+
     $token = $_POST["csrf_token"] ?? "";
 
     if (
@@ -75,17 +78,28 @@ if ($method === "POST") {
         !hash_equals($_SESSION["review_csrf"], $token)
     ) {
         http_response_code(403);
-        exit("Invalid security token. Refresh the Reviews page and try again.");
+
+        exit(
+            "Invalid security token. Refresh the Reviews page and try again."
+        );
     }
 }
 
-// An explicitly supplied invalid ID must not silently select another destination.
-$id_supplied = array_key_exists("destination_id", $_GET);
+// An explicitly supplied invalid ID must not
+// silently select another destination.
+$id_supplied = array_key_exists(
+    "destination_id",
+    $_GET
+);
+
 $destination_id = $id_supplied
     ? positiveInt($_GET["destination_id"])
     : 0;
 
-if ($destination_id === false || ($method === "POST" && !$destination_id)) {
+if (
+    $destination_id === false ||
+    ($method === "POST" && !$destination_id)
+) {
     http_response_code(400);
     exit("Invalid destination ID.");
 }
@@ -93,42 +107,66 @@ if ($destination_id === false || ($method === "POST" && !$destination_id)) {
 $destination_id = (int) $destination_id;
 
 try {
-    $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+
+    $conn->setAttribute(
+        PDO::ATTR_ERRMODE,
+        PDO::ERRMODE_EXCEPTION
+    );
 
     // Handle review submissions.
     if ($method === "POST") {
+
         $action = $_POST["action"] ?? "";
 
         if (!is_string($action)) {
             $action = "";
         }
 
+        // =====================================
+        // ADD REVIEW
+        // =====================================
+
         if ($action === "add_review") {
-            $rating = positiveInt($_POST["rating"] ?? null);
+
+            $rating = positiveInt(
+                $_POST["rating"] ?? null
+            );
 
             $raw_text = $_POST["review_text"] ?? "";
-            $review_text = is_string($raw_text) ? trim($raw_text) : "";
 
-            $selected_rating = $rating !== false && $rating <= 5
-                ? (int) $rating
-                : 0;
+            $review_text = is_string($raw_text)
+                ? trim($raw_text)
+                : "";
+
+            $selected_rating =
+                $rating !== false && $rating <= 5
+                    ? (int) $rating
+                    : 0;
 
             if ($rating === false || $rating > 5) {
-                $error = "Please select a rating from 1 to 5.";
+
+                $error =
+                    "Please select a rating from 1 to 5.";
 
             } elseif ($review_text === "") {
+
                 $error = "Please enter your review.";
 
             } elseif (strlen($review_text) > 2000) {
-                $error = "Review must not exceed 2000 bytes.";
+
+                $error =
+                    "Review must not exceed 2000 bytes.";
 
             } else {
+
                 /*
-                 * Lock the destination row until the review is saved.
-                 * An archive UPDATE on the same InnoDB row must wait.
-                 * If the archive happened first, is_active will be 0
-                 * and the review will not be inserted.
+                 * Lock the destination row until
+                 * the review is saved.
+                 *
+                 * An archive UPDATE on the same
+                 * InnoDB row must wait.
                  */
+
                 $conn->beginTransaction();
 
                 $stmt = $conn->prepare(
@@ -138,18 +176,27 @@ try {
                      FOR UPDATE"
                 );
 
-                $stmt->execute([":id" => $destination_id]);
-                $locked_destination = $stmt->fetch(PDO::FETCH_ASSOC);
+                $stmt->execute([
+                    ":id" => $destination_id
+                ]);
+
+                $locked_destination = $stmt->fetch(
+                    PDO::FETCH_ASSOC
+                );
 
                 if (
                     !$locked_destination ||
                     (int) $locked_destination["is_active"] !== 1
                 ) {
+
                     $conn->rollBack();
-                    $error = "This destination is unavailable for new reviews.";
+
+                    $error =
+                        "This destination is unavailable for new reviews.";
 
                 } else {
-                    // Check for an existing review while holding the lock.
+
+                    // Prevent duplicate reviews.
                     $stmt = $conn->prepare(
                         "SELECT id
                          FROM reviews
@@ -164,15 +211,29 @@ try {
                     ]);
 
                     if ($stmt->fetchColumn() !== false) {
+
                         $conn->rollBack();
-                        $error = "You have already reviewed this destination.";
+
+                        $error =
+                            "You have already reviewed this destination.";
 
                     } else {
+
                         $stmt = $conn->prepare(
                             "INSERT INTO reviews
-                                (user_id, destination_id, rating, review_text)
+                                (
+                                    user_id,
+                                    destination_id,
+                                    rating,
+                                    review_text
+                                )
                              VALUES
-                                (:user_id, :destination_id, :rating, :review_text)"
+                                (
+                                    :user_id,
+                                    :destination_id,
+                                    :rating,
+                                    :review_text
+                                )"
                         );
 
                         $stmt->execute([
@@ -187,22 +248,37 @@ try {
                         $_SESSION["review_message"] =
                             "Review submitted successfully!";
 
-                        redirectToReviews($destination_id);
+                        redirectToReviews(
+                            $destination_id
+                        );
                     }
                 }
             }
 
+        // =====================================
+        // DELETE REVIEW
+        // =====================================
+
         } elseif ($action === "delete_review") {
-            $review_id = positiveInt($_POST["review_id"] ?? null);
+
+            $review_id = positiveInt(
+                $_POST["review_id"] ?? null
+            );
 
             if ($review_id === false) {
+
                 $error = "Invalid review ID.";
 
             } else {
+
                 /*
-                 * Users may delete only their own review.
-                 * Deletion is also allowed when a destination is archived.
+                 * Users may delete only their
+                 * own reviews.
+                 *
+                 * Deletion is also allowed when
+                 * a destination is archived.
                  */
+
                 $stmt = $conn->prepare(
                     "DELETE FROM reviews
                      WHERE id = :id
@@ -216,20 +292,30 @@ try {
                     ":destination_id" => $destination_id
                 ]);
 
-                $_SESSION["review_message"] = $stmt->rowCount() > 0
+                $_SESSION["review_message"] =
+                    $stmt->rowCount() > 0
+
                     ? "Review deleted successfully!"
+
                     : "Review not found or you do not have permission to delete it.";
 
-                redirectToReviews($destination_id);
+                redirectToReviews(
+                    $destination_id
+                );
             }
 
         } else {
+
             http_response_code(400);
+
             $error = "Invalid review action.";
         }
     }
 
-    // Only active destinations appear in the discovery dropdown.
+    // =====================================
+    // FETCH ACTIVE DESTINATIONS
+    // =====================================
+
     $stmt = $conn->query(
         "SELECT id, name, state
          FROM destinations
@@ -237,54 +323,99 @@ try {
          ORDER BY name ASC"
     );
 
-    $destinations = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $destinations = $stmt->fetchAll(
+        PDO::FETCH_ASSOC
+    );
 
-    // Select the first active destination only when no ID was supplied.
+    // Select the first active destination only
+    // when no destination ID was supplied.
     if (!$id_supplied && !empty($destinations)) {
-        $destination_id = (int) $destinations[0]["id"];
+
+        $destination_id =
+            (int) $destinations[0]["id"];
     }
 
-    // Load the requested destination, including its current status.
+    // =====================================
+    // LOAD SELECTED DESTINATION
+    // =====================================
+
     if ($destination_id > 0) {
+
         $stmt = $conn->prepare(
-            "SELECT id, name, state, image, is_active
+            "SELECT
+                id,
+                name,
+                state,
+                image,
+                is_active
              FROM destinations
              WHERE id = :id"
         );
 
-        $stmt->execute([":id" => $destination_id]);
-        $destination = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->execute([
+            ":id" => $destination_id
+        ]);
+
+        $destination = $stmt->fetch(
+            PDO::FETCH_ASSOC
+        );
 
         if ($destination) {
-            $is_active = (int) $destination["is_active"] === 1;
+
+            $is_active =
+                (int) $destination["is_active"] === 1;
         }
     }
 
-    // Read the flash message after a successful POST redirect.
+    // Read the flash message after a redirect.
     if (isset($_SESSION["review_message"])) {
-        $message = (string) $_SESSION["review_message"];
+
+        $message =
+            (string) $_SESSION["review_message"];
+
         unset($_SESSION["review_message"]);
     }
 
+    // =====================================
+    // FETCH REVIEWS AND CALCULATE RATINGS
+    // =====================================
+
     if ($destination && $is_active) {
-        // Public traveller reviews for an active destination.
+
+        // Public traveller reviews for
+        // an active destination.
         $stmt = $conn->prepare(
-            "SELECT id, user_id, rating, review_text, created_at
+            "SELECT
+                id,
+                user_id,
+                rating,
+                review_text,
+                created_at
              FROM reviews
              WHERE destination_id = :destination_id
              ORDER BY created_at DESC, id DESC"
         );
 
-        $stmt->execute([":destination_id" => $destination_id]);
-        $reviews = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $stmt->execute([
+            ":destination_id" => $destination_id
+        ]);
+
+        $reviews = $stmt->fetchAll(
+            PDO::FETCH_ASSOC
+        );
 
         $total_reviews = count($reviews);
+
         $total_rating = 0;
 
         foreach ($reviews as $review) {
-            $total_rating += (int) $review["rating"];
 
-            if ((int) $review["user_id"] === $user_id) {
+            $total_rating +=
+                (int) $review["rating"];
+
+            if (
+                (int) $review["user_id"] === $user_id
+            ) {
                 $already_reviewed = true;
             }
         }
@@ -294,9 +425,16 @@ try {
             : 0;
 
     } elseif ($destination) {
-        // Archived destination: show only the logged-in user's own review.
+
+        // Archived destination:
+        // show only the user's own reviews.
         $stmt = $conn->prepare(
-            "SELECT id, user_id, rating, review_text, created_at
+            "SELECT
+                id,
+                user_id,
+                rating,
+                review_text,
+                created_at
              FROM reviews
              WHERE destination_id = :destination_id
                AND user_id = :user_id
@@ -308,24 +446,34 @@ try {
             ":user_id" => $user_id
         ]);
 
-        $reviews = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $reviews = $stmt->fetchAll(
+            PDO::FETCH_ASSOC
+        );
     }
 
 } catch (PDOException $e) {
+
     if ($conn->inTransaction()) {
         $conn->rollBack();
     }
 
-    error_log("Destination reviews: " . $e->getMessage());
+    error_log(
+        "Destination reviews: " . $e->getMessage()
+    );
 
     http_response_code(500);
-    exit("Unable to load destination reviews. Please try again later.");
+
+    exit(
+        "Unable to load destination reviews. Please try again later."
+    );
 }
 ?>
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
+
     <meta charset="UTF-8">
 
     <meta
@@ -333,9 +481,12 @@ try {
         content="width=device-width, initial-scale=1.0"
     >
 
-    <title>Ratings &amp; Reviews - Bharat Explorer</title>
+    <title>
+        Ratings &amp; Reviews - Bharat Explorer
+    </title>
 
     <style>
+
         * {
             box-sizing: border-box;
         }
@@ -350,8 +501,8 @@ try {
         header {
             background: #173b63;
             color: white;
-            padding: 35px 20px;
             text-align: center;
+            padding: 35px 20px;
         }
 
         header h1 {
@@ -430,12 +581,22 @@ try {
             gap: 25px;
         }
 
+        /* Destination image styling */
+
         .destination-card img {
+            display: block;
             width: 280px;
             max-width: 100%;
             height: 190px;
             object-fit: cover;
             border-radius: 10px;
+            background: #e7eff7;
+        }
+
+        /* Prevent placeholder text from being cropped */
+
+        .destination-card img.placeholder-image {
+            object-fit: contain;
         }
 
         .average {
@@ -565,6 +726,7 @@ try {
         }
 
         @media (max-width: 600px) {
+
             header h1 {
                 font-size: 27px;
             }
@@ -578,19 +740,34 @@ try {
                 padding: 18px;
             }
         }
+
     </style>
+
 </head>
 
 <body>
 
 <header>
-    <h1>⭐ Destination Ratings &amp; Reviews</h1>
-    <p>Share your travel experiences across Incredible India</p>
+
+    <h1>
+        ⭐ Destination Ratings &amp; Reviews
+    </h1>
+
+    <p>
+        Share your travel experiences across Incredible India
+    </p>
+
 </header>
 
 <main class="container">
 
-    <nav class="navigation" aria-label="Reviews navigation">
+    <!-- Navigation -->
+
+    <nav
+        class="navigation"
+        aria-label="Reviews navigation"
+    >
+
         <a href="dashboard.php" class="button">
             Back to Dashboard
         </a>
@@ -598,33 +775,53 @@ try {
         <a href="destinations.php" class="button">
             Explore Destinations
         </a>
+
     </nav>
 
+    <!-- Success message -->
+
     <?php if ($message !== ""): ?>
+
         <div class="success" role="status">
+
             <?= escapeHtml($message) ?>
+
         </div>
+
     <?php endif; ?>
 
+    <!-- Error message -->
+
     <?php if ($error !== ""): ?>
+
         <div class="error" role="alert">
+
             <?= escapeHtml($error) ?>
+
         </div>
+
     <?php endif; ?>
 
     <!-- Active destination selector -->
+
     <section class="panel">
+
         <h2>Select Destination</h2>
 
         <?php if (empty($destinations)): ?>
 
-            <p>No active destinations are currently available.</p>
+            <p>
+                No active destinations are currently available.
+            </p>
 
         <?php else: ?>
 
             <form method="GET" action="reviews.php">
+
                 <label for="destination_id">
+
                     Choose Tourist Destination
+
                 </label>
 
                 <select
@@ -632,108 +829,190 @@ try {
                     id="destination_id"
                     required
                 >
+
                     <?php if (!$destination || !$is_active): ?>
+
                         <option value="" selected disabled>
+
                             Select an active destination
+
                         </option>
+
                     <?php endif; ?>
 
                     <?php foreach ($destinations as $item): ?>
+
                         <option
                             value="<?= (int) $item["id"] ?>"
                             <?= (int) $item["id"] === $destination_id
                                 ? "selected"
                                 : "" ?>
                         >
+
                             <?= escapeHtml($item["name"]) ?>
+
                             -
+
                             <?= escapeHtml($item["state"]) ?>
+
                         </option>
+
                     <?php endforeach; ?>
+
                 </select>
 
                 <button type="submit" class="button">
+
                     View Reviews
+
                 </button>
+
             </form>
 
         <?php endif; ?>
+
     </section>
+
+    <!-- Destination unavailable -->
 
     <?php if (!$destination): ?>
 
         <section class="panel">
+
             <h2>Destination Unavailable</h2>
-            <p>Please select an available destination to view reviews.</p>
+
+            <p>
+                Please select an available destination
+                to view reviews.
+            </p>
+
         </section>
 
     <?php elseif (!$is_active): ?>
 
         <section class="panel">
+
             <h2>Destination Unavailable</h2>
 
             <p>
-                This destination is archived and is not accepting new
-                reviews. Existing reviews have not been deleted.
+                This destination is archived and is not
+                accepting new reviews. Existing reviews
+                have not been deleted.
             </p>
 
             <?php if (!empty($reviews)): ?>
+
                 <p>
                     You can still manage your own review below.
                 </p>
+
             <?php endif; ?>
+
         </section>
 
     <?php else: ?>
 
         <!-- Active destination rating summary -->
+
         <section class="panel destination-card">
 
-            <?php if (!empty($destination["image"])): ?>
-                <img
-                    src="images/<?= escapeHtml(
-                        rawurlencode((string) $destination["image"])
-                    ) ?>"
-                    alt="<?= escapeHtml($destination["name"]) ?>"
-                >
-            <?php endif; ?>
+            <?php
+
+            // =====================================
+            // REUSABLE DESTINATION IMAGE FALLBACK
+            // =====================================
+
+            $imageUrl = getDestinationImage(
+                $destination["image"] ?? null
+            );
+
+            $isPlaceholder = (
+                $imageUrl ===
+                'assets/destination-placeholder.svg'
+            );
+
+            $imageAlt = $isPlaceholder
+
+                ? 'Destination photo unavailable: ' .
+                    $destination["name"]
+
+                : $destination["name"];
+
+            ?>
+
+            <img
+                src="<?= escapeHtml($imageUrl) ?>"
+                alt="<?= escapeHtml($imageAlt) ?>"
+                class="<?= $isPlaceholder
+                    ? 'placeholder-image'
+                    : 'destination-image' ?>"
+                loading="lazy"
+            >
 
             <div>
-                <h2><?= escapeHtml($destination["name"]) ?></h2>
 
-                <p>📍 <?= escapeHtml($destination["state"]) ?></p>
+                <h2>
+
+                    <?= escapeHtml($destination["name"]) ?>
+
+                </h2>
+
+                <p>
+
+                    📍 <?= escapeHtml($destination["state"]) ?>
+
+                </p>
 
                 <div class="average">
+
                     <?= number_format($average_rating, 1) ?> / 5
+
                 </div>
 
                 <div class="stars">
+
                     <?php
+
                     $rounded = max(
                         0,
-                        min(5, (int) round($average_rating))
+                        min(
+                            5,
+                            (int) round($average_rating)
+                        )
                     );
 
                     echo str_repeat("★", $rounded);
+
                     echo str_repeat("☆", 5 - $rounded);
+
                     ?>
+
                 </div>
 
-                <p>Total Reviews: <?= $total_reviews ?></p>
+                <p>
+
+                    Total Reviews: <?= $total_reviews ?>
+
+                </p>
+
             </div>
 
         </section>
 
         <!-- Add review -->
+
         <section class="panel">
+
             <h2>✍️ Write a Review</h2>
 
             <?php if ($already_reviewed): ?>
 
                 <div class="notice">
+
                     You have already reviewed this destination.
                     You can delete your existing review before
                     submitting a new one.
+
                 </div>
 
             <?php else: ?>
@@ -742,6 +1021,7 @@ try {
                     method="POST"
                     action="reviews.php?destination_id=<?= $destination_id ?>"
                 >
+
                     <input
                         type="hidden"
                         name="action"
@@ -751,14 +1031,23 @@ try {
                     <input
                         type="hidden"
                         name="csrf_token"
-                        value="<?= escapeHtml($_SESSION["review_csrf"]) ?>"
+                        value="<?= escapeHtml(
+                            $_SESSION["review_csrf"]
+                        ) ?>"
                     >
 
+                    <!-- Star rating -->
+
                     <fieldset>
-                        <legend>Select Your Rating</legend>
+
+                        <legend>
+                            Select Your Rating
+                        </legend>
 
                         <div class="star-input">
+
                             <?php for ($i = 5; $i >= 1; $i--): ?>
+
                                 <input
                                     type="radio"
                                     name="rating"
@@ -775,12 +1064,19 @@ try {
                                     title="<?= $i ?> stars"
                                     aria-label="<?= $i ?> stars"
                                 >★</label>
+
                             <?php endfor; ?>
+
                         </div>
+
                     </fieldset>
 
+                    <!-- Review text -->
+
                     <label for="review_text">
+
                         Your Travel Experience
+
                     </label>
 
                     <textarea
@@ -792,39 +1088,65 @@ try {
                     ><?= escapeHtml($review_text) ?></textarea>
 
                     <p>
+
                         Maximum review size: 2000 bytes.
+
                     </p>
 
                     <button type="submit" class="button">
+
                         Submit Review
+
                     </button>
+
                 </form>
 
             <?php endif; ?>
+
         </section>
 
     <?php endif; ?>
 
-    <!-- Public reviews for active destinations, or own reviews if archived -->
-    <?php if ($destination && ($is_active || !empty($reviews))): ?>
+    <!-- Traveller reviews -->
+
+    <?php if (
+        $destination &&
+        ($is_active || !empty($reviews))
+    ): ?>
 
         <section class="panel">
 
             <h2>
+
                 <?= $is_active
+
                     ? "💬 Traveller Reviews"
+
                     : "Your Review" ?>
+
             </h2>
 
             <?php if ($is_active): ?>
-                <p>Total Reviews: <?= $total_reviews ?></p>
+
+                <p>
+
+                    Total Reviews: <?= $total_reviews ?>
+
+                </p>
+
             <?php endif; ?>
 
             <?php if (empty($reviews)): ?>
 
                 <div class="empty">
+
                     <h3>No reviews available yet</h3>
-                    <p>Be the first traveller to review this destination.</p>
+
+                    <p>
+                        Be the first traveller to review
+                        this destination.
+                    </p>
+
                 </div>
 
             <?php else: ?>
@@ -834,49 +1156,92 @@ try {
                     <article class="review-card">
 
                         <div class="review-header">
+
                             <strong>
+
                                 👤
+
                                 <?= (int) $review["user_id"] === $user_id
+
                                     ? "Your Review"
+
                                     : "Traveller" ?>
+
                             </strong>
 
                             <span class="review-date">
+
                                 <?php
+
                                 $timestamp = strtotime(
                                     (string) $review["created_at"]
                                 );
 
                                 echo $timestamp !== false
-                                    ? escapeHtml(date("d-m-Y", $timestamp))
+
+                                    ? escapeHtml(
+                                        date(
+                                            "d-m-Y",
+                                            $timestamp
+                                        )
+                                    )
+
                                     : "";
+
                                 ?>
+
                             </span>
+
                         </div>
+
+                        <!-- Display review stars -->
 
                         <div class="stars">
+
                             <?php
+
                             $display_rating = max(
                                 0,
-                                min(5, (int) $review["rating"])
+                                min(
+                                    5,
+                                    (int) $review["rating"]
+                                )
                             );
 
-                            echo str_repeat("★", $display_rating);
-                            echo str_repeat("☆", 5 - $display_rating);
+                            echo str_repeat(
+                                "★",
+                                $display_rating
+                            );
+
+                            echo str_repeat(
+                                "☆",
+                                5 - $display_rating
+                            );
+
                             ?>
+
                         </div>
 
+                        <!-- Review content -->
+
                         <p class="review-text"><?= nl2br(
-                            escapeHtml($review["review_text"])
+                            escapeHtml(
+                                $review["review_text"]
+                            )
                         ) ?></p>
 
-                        <?php if ((int) $review["user_id"] === $user_id): ?>
+                        <!-- Delete only own review -->
+
+                        <?php if (
+                            (int) $review["user_id"] === $user_id
+                        ): ?>
 
                             <form
                                 method="POST"
                                 action="reviews.php?destination_id=<?= $destination_id ?>"
                                 onsubmit="return confirm('Delete this review?');"
                             >
+
                                 <input
                                     type="hidden"
                                     name="action"
@@ -901,8 +1266,11 @@ try {
                                     type="submit"
                                     class="delete-button"
                                 >
+
                                     Delete Review
+
                                 </button>
+
                             </form>
 
                         <?php endif; ?>
@@ -920,8 +1288,11 @@ try {
 </main>
 
 <footer>
+
     &copy; <?= date("Y") ?>
+
     Bharat Explorer | Explore Incredible India
+
 </footer>
 
 </body>
