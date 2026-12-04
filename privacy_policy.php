@@ -164,7 +164,7 @@ declare(strict_types=1);
 
     <p>
         <strong>Last updated:</strong>
-        December 3, 2026
+        December 4, 2026
     </p>
 
     <div class="notice">
@@ -332,9 +332,50 @@ declare(strict_types=1);
     </p>
 
     <p>
-        External navigation services may request access
-        to your device location according to their own
-        permissions and privacy practices.
+        Bharat Explorer provides a Smart Directions feature
+        that helps users obtain travel directions to
+        selected destinations.
+    </p>
+
+    <p>
+        When users request directions using their current
+        location, the application may request permission
+        through the browser's geolocation service.
+    </p>
+
+    <p>
+        Providing access to your current location is optional.
+        Users may deny location permission, manually enter
+        a starting location or choose to use Google Maps
+        to determine their starting location.
+    </p>
+
+    <p>
+        Current location coordinates obtained through the
+        Smart Directions feature are processed within the
+        browser and are not stored in the Bharat Explorer
+        application database by this feature.
+    </p>
+
+    <p>
+        When users choose to open directions using their
+        current location, the starting location coordinates
+        and selected destination coordinates are included
+        in the navigation link sent to Google Maps.
+        Manually entered starting locations are also shared
+        with Google Maps when opening directions.
+    </p>
+
+    <p>
+        Google Maps and other external navigation services
+        may request access to device location and process
+        location information according to their respective
+        privacy policies and permission settings.
+    </p>
+
+    <p>
+        Users can manage or revoke location permissions
+        at any time through their browser or device settings.
     </p>
 
     <h2>8. Bookings and Payments</h2>
@@ -436,7 +477,7 @@ declare(strict_types=1);
         </a>
     </p>
 
-        <p>
+    <p>
         Support Email:
         <a href="mailto:bharatexplorer.project@gmail.com">
             bharatexplorer.project@gmail.com
@@ -447,7 +488,8 @@ declare(strict_types=1);
         For further assistance, visit our
         <a href="contact.php">Contact Us page</a>.
     </p>
-<a href="index.php" class="home-button">
+
+    <a href="index.php" class="home-button">
         Back to Home
     </a>
 
