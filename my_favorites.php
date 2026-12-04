@@ -8,6 +8,7 @@ if (!isset($_SESSION["user_id"])) {
 }
 
 require_once __DIR__ . '/php/db_connection.php';
+require_once __DIR__ . '/php/image_helper.php';
 
 $user_id = (int) $_SESSION["user_id"];
 
@@ -21,11 +22,17 @@ if (
 
 // Get success or error message.
 $message = $_SESSION["favorite_message"] ?? "";
+
 unset($_SESSION["favorite_message"]);
 
-// Fetch all of this user's favourites, including archived destinations.
+// Fetch all of this user's favourites,
+// including archived destinations.
 try {
-    $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+
+    $conn->setAttribute(
+        PDO::ATTR_ERRMODE,
+        PDO::ERRMODE_EXCEPTION
+    );
 
     $sql = "SELECT
                 d.id,
@@ -42,13 +49,17 @@ try {
             ORDER BY f.created_at DESC";
 
     $stmt = $conn->prepare($sql);
+
     $stmt->execute([$user_id]);
 
     $favorites = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 } catch (PDOException $e) {
+
     error_log("My favourites: " . $e->getMessage());
+
     http_response_code(500);
+
     exit("Unable to load favourites.");
 }
 
@@ -62,15 +73,22 @@ function escapeHtml($value): string
     );
 }
 ?>
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
+
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
 
     <title>My Favourites - Bharat Explorer</title>
 
     <style>
+
         * {
             box-sizing: border-box;
         }
@@ -148,6 +166,7 @@ function escapeHtml($value): string
             width: 100%;
             height: 200px;
             object-fit: cover;
+            background: #e7eff7;
         }
 
         .content {
@@ -235,19 +254,28 @@ function escapeHtml($value): string
             font-size: 55px;
             color: #dc3545;
         }
+
     </style>
+
 </head>
 
 <body>
 
 <header>
-    <h1>❤️ My Favourites</h1>
+
+    <h1>&#9825; My Favourites</h1>
+
     <p>Your saved tourist destinations</p>
+
 </header>
 
 <main class="container">
 
-    <nav class="navigation" aria-label="Page navigation">
+    <nav
+        class="navigation"
+        aria-label="Page navigation"
+    >
+
         <a href="dashboard.php" class="back-btn">
             Back to Dashboard
         </a>
@@ -255,32 +283,45 @@ function escapeHtml($value): string
         <a href="destinations.php" class="back-btn">
             Explore Destinations
         </a>
+
     </nav>
 
     <?php if (is_string($message) && $message !== ""): ?>
+
         <div class="message" role="status">
+
             <?= escapeHtml($message) ?>
+
         </div>
+
     <?php endif; ?>
 
     <h2>My Saved Destinations</h2>
 
     <p class="count">
+
         Total Favourites: <?= count($favorites) ?>
+
     </p>
 
     <?php if (empty($favorites)): ?>
 
         <div class="empty">
-            <div class="heart" aria-hidden="true">♡</div>
+
+            <div class="heart" aria-hidden="true">
+                &#9825;
+            </div>
 
             <h3>No favourite destinations yet</h3>
 
-            <p>Explore India and save your favourite places.</p>
+            <p>
+                Explore India and save your favourite places.
+            </p>
 
             <a href="destinations.php" class="back-btn">
                 Explore Now
             </a>
+
         </div>
 
     <?php else: ?>
@@ -288,74 +329,122 @@ function escapeHtml($value): string
         <div class="grid">
 
             <?php foreach ($favorites as $favorite): ?>
-                <?php
-                $destination_id = (int) $favorite["id"];
-                $is_active = (int) $favorite["is_active"] === 1;
 
-                $name = trim((string) ($favorite["name"] ?? ""));
-                $state = trim((string) ($favorite["state"] ?? ""));
+                <?php
+
+                $destination_id = (int) $favorite["id"];
+
+                $is_active =
+                    (int) $favorite["is_active"] === 1;
+
+                $name = trim(
+                    (string) ($favorite["name"] ?? "")
+                );
+
+                $state = trim(
+                    (string) ($favorite["state"] ?? "")
+                );
+
                 $description = trim(
                     (string) ($favorite["description"] ?? "")
                 );
-                $image = trim((string) ($favorite["image"] ?? ""));
 
-                // Provide a readable name for an incomplete old record.
+                // Provide a readable name for an
+                // incomplete old record.
                 $display_name = $name !== ""
                     ? $name
                     : "Destination #" . $destination_id;
+
+                // Resolve the destination image safely.
+                // Missing or invalid images use the placeholder.
+                $imageUrl = getDestinationImage(
+                    $favorite["image"] ?? null
+                );
+
+                // Provide accessible alternative text.
+                $imageAlt = (
+                    $imageUrl === 'assets/destination-placeholder.svg'
+                )
+                    ? 'Destination photo unavailable: ' . $display_name
+                    : $display_name;
+
                 ?>
 
                 <article class="card">
 
-                    <?php if ($image !== ""): ?>
-                        <img
-                            src="images/<?= escapeHtml(rawurlencode($image)) ?>"
-                            alt="<?= escapeHtml($display_name) ?>"
-                            loading="lazy"
-                        >
-                    <?php endif; ?>
+                    <!-- Destination image with fallback -->
+
+                    <img
+                        src="<?= escapeHtml($imageUrl) ?>"
+                        alt="<?= escapeHtml($imageAlt) ?>"
+                        loading="lazy"
+                    >
 
                     <div class="content">
 
-                        <h3><?= escapeHtml($display_name) ?></h3>
+                        <h3>
+                            <?= escapeHtml($display_name) ?>
+                        </h3>
 
                         <?php if ($state !== ""): ?>
+
                             <p class="state">
+
                                 <?= escapeHtml($state) ?>
+
                             </p>
+
                         <?php endif; ?>
 
                         <?php if ($description !== ""): ?>
+
                             <p>
+
                                 <?= escapeHtml($description) ?>
+
                             </p>
+
                         <?php endif; ?>
 
+                        <!-- Archived destination notice -->
+
                         <?php if (!$is_active): ?>
+
                             <p class="unavailable">
-                                <strong>Currently unavailable.</strong>
+
+                                <strong>
+                                    Currently unavailable.
+                                </strong>
+
                                 This destination is archived and cannot
                                 be booked. You can keep it in your
                                 favourites or remove it.
+
                             </p>
+
                         <?php endif; ?>
 
                         <div class="actions">
 
                             <?php if ($is_active): ?>
+
                                 <a
                                     href="booking.php?destination_id=<?= $destination_id ?>"
                                     class="book-btn"
                                 >
                                     Book Now
                                 </a>
+
                             <?php endif; ?>
+
+                            <!-- Remove favourite securely -->
 
                             <form
                                 action="remove_favorite.php"
                                 method="POST"
                                 onsubmit="return confirm('Remove this destination from your favourites?');"
                             >
+
                                 <input
                                     type="hidden"
                                     name="destination_id"
@@ -365,16 +454,24 @@ function escapeHtml($value): string
                                 <input
                                     type="hidden"
                                     name="csrf_token"
-                                    value="<?= escapeHtml($_SESSION["csrf_token"]) ?>"
+                                    value="<?= escapeHtml(
+                                        $_SESSION["csrf_token"]
+                                    ) ?>"
                                 >
 
-                                <button type="submit" class="remove-btn">
+                                <button
+                                    type="submit"
+                                    class="remove-btn"
+                                >
                                     Remove
                                 </button>
+
                             </form>
 
                         </div>
+
                     </div>
+
                 </article>
 
             <?php endforeach; ?>

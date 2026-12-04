@@ -7,7 +7,9 @@ if (!isset($_SESSION["admin_id"])) {
     exit;
 }
 
+// Database connection and reusable image helper.
 require_once __DIR__ . '/../php/db_connection.php';
+require_once __DIR__ . '/../php/image_helper.php';
 
 function escapeHtml($value): string
 {
@@ -21,7 +23,10 @@ function escapeHtml($value): string
 function postText(string $key): string
 {
     $value = $_POST[$key] ?? "";
-    return is_string($value) ? trim($value) : "";
+
+    return is_string($value)
+        ? trim($value)
+        : "";
 }
 
 function textLength(string $value): int
@@ -51,25 +56,9 @@ function validCost(
         return false;
     }
 
-    return $positive ? $amount > 0 : $amount >= 0;
-}
-
-function localImageExists(string $filename): bool
-{
-    if (
-        $filename === "" ||
-        $filename === "." ||
-        $filename === ".." ||
-        str_contains($filename, "/") ||
-        str_contains($filename, "\\") ||
-        str_contains($filename, "\0")
-    ) {
-        return false;
-    }
-
-    return is_file(
-        __DIR__ . "/../images/" . $filename
-    );
+    return $positive
+        ? $amount > 0
+        : $amount >= 0;
 }
 
 // Supported recommendation categories.
@@ -83,7 +72,7 @@ $allowedCategories = [
     "Wildlife"
 ];
 
-// Generate a separate CSRF token for destination editing.
+// Generate a separate CSRF token.
 if (
     empty($_SESSION["edit_destination_csrf"]) ||
     !is_string($_SESSION["edit_destination_csrf"])
@@ -108,7 +97,7 @@ if ($id === false) {
     exit("Invalid destination ID.");
 }
 
-// Verify CSRF before processing any update.
+// Verify CSRF before processing updates.
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     $token = $_POST["csrf_token"] ?? "";
@@ -128,7 +117,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     }
 }
 
-// Fetch the existing destination.
+// Fetch existing destination.
 try {
 
     $conn->setAttribute(
@@ -177,10 +166,17 @@ if (!$destination) {
 
 $error = "";
 
-// Load existing destination details.
-$name = (string) ($destination["name"] ?? "");
+// ==========================================
+// LOAD EXISTING DESTINATION DETAILS
+// ==========================================
 
-$state = (string) ($destination["state"] ?? "");
+$name = (string) (
+    $destination["name"] ?? ""
+);
+
+$state = (string) (
+    $destination["state"] ?? ""
+);
 
 $description = (string) (
     $destination["description"] ?? ""
@@ -202,13 +198,27 @@ $bestSeason = (string) (
     $destination["best_season"] ?? ""
 );
 
-$current_image = trim(
-    (string) ($destination["image"] ?? "")
-);
+// ==========================================
+// RESOLVE CURRENT DESTINATION IMAGE
+// ==========================================
 
-$has_current_image = localImageExists(
+// Preserve the original database image value,
+// including NULL when no image is available.
+
+$current_image = $destination["image"] ?? null;
+
+$resolved_image = getDestinationImage(
     $current_image
 );
+
+$has_current_image = (
+    $resolved_image !==
+    'assets/destination-placeholder.svg'
+);
+
+// Admin pages require the ../ prefix.
+
+$current_image_url = '../' . $resolved_image;
 
 $is_active = (int) $destination["is_active"] === 1;
 
@@ -228,7 +238,10 @@ if (
     $displayCategories[] = $originalCategory;
 }
 
-// Process the Edit form.
+// ==========================================
+// PROCESS EDIT DESTINATION FORM
+// ==========================================
+
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     $name = postText("name");
@@ -237,7 +250,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     $description = postText("description");
 
-    // Preserve existing values when optional fields are absent.
+    // Preserve optional fields when absent.
+
     $category = array_key_exists("category", $_POST)
         ? postText("category")
         : $category;
@@ -263,11 +277,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         ? postText("best_season")
         : $bestSeason;
 
-    $image_to_save = $current_image;
+    $new_image_filename = null;
 
     $new_image_path = null;
 
     // Reject malformed recommendation fields.
+
     $invalidFields = false;
 
     $recommendationFields = [
@@ -288,7 +303,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         }
     }
 
-    // Validate basic information.
+    // ======================================
+    // VALIDATE DESTINATION INFORMATION
+    // ======================================
+
     if (
         $name === "" ||
         $state === "" ||
@@ -309,7 +327,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     } elseif ($invalidFields) {
 
-        $error = "Invalid destination details.";
+        $error =
+            "Invalid destination details.";
 
     } elseif (
         $category !== "" &&
@@ -340,7 +359,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     } else {
 
-        // Validate optional image upload.
+        // ==================================
+        // OPTIONAL IMAGE UPLOAD
+        // ==================================
+
         $upload = $_FILES["image"] ?? null;
 
         if (
@@ -348,7 +370,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             !is_array($upload)
         ) {
 
-            $error = "Invalid image upload.";
+            $error =
+                "Invalid image upload.";
 
         } elseif (
             is_array($upload) &&
@@ -358,18 +381,17 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             )
         ) {
 
-            $error = "Invalid image upload.";
+            $error =
+                "Invalid image upload.";
 
         } elseif (
             $upload === null ||
             $upload["error"] === UPLOAD_ERR_NO_FILE
         ) {
 
-            if (!$has_current_image) {
-
-                $error =
-                    "Please upload an image for this destination.";
-            }
+            // No replacement image selected.
+            // Preserve the existing database image.
+            // Missing images continue using the placeholder.
 
         } elseif (
             $upload["error"] !== UPLOAD_ERR_OK
@@ -388,7 +410,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             !is_uploaded_file($upload["tmp_name"])
         ) {
 
-            $error = "Invalid image upload.";
+            $error =
+                "Invalid image upload.";
 
         } elseif (
             $upload["size"] <= 0 ||
@@ -400,14 +423,31 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
         } else {
 
+            // ==================================
+            // VALIDATE IMAGE CONTENT
+            // ==================================
+
             $temp = $upload["tmp_name"];
 
             $info = @getimagesize($temp);
 
             $allowed = [
-                IMAGETYPE_JPEG => "jpg",
-                IMAGETYPE_PNG  => "png",
-                IMAGETYPE_WEBP => "webp"
+
+                IMAGETYPE_JPEG => [
+                    "extension" => "jpg",
+                    "mime" => "image/jpeg"
+                ],
+
+                IMAGETYPE_PNG => [
+                    "extension" => "png",
+                    "mime" => "image/png"
+                ],
+
+                IMAGETYPE_WEBP => [
+                    "extension" => "webp",
+                    "mime" => "image/webp"
+                ]
+
             ];
 
             if (
@@ -418,62 +458,122 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 $error =
                     "Only JPG, PNG and WebP images are allowed.";
 
+            } elseif (
+                $info[0] <= 0 ||
+                $info[1] <= 0 ||
+                $info[0] > 8000 ||
+                $info[1] > 8000 ||
+                ($info[0] * $info[1]) > 25000000
+            ) {
+
+                $error =
+                    "Image dimensions are too large. Please upload a smaller image.";
+
+            } elseif (!class_exists("finfo")) {
+
+                error_log(
+                    "PHP Fileinfo extension is unavailable."
+                );
+
+                $error =
+                    "Image validation is currently unavailable.";
+
             } else {
 
-                $upload_dir =
-                    __DIR__ . "/../images/";
+                $finfo = new finfo(FILEINFO_MIME_TYPE);
 
-                if (
-                    !is_dir($upload_dir) ||
-                    !is_writable($upload_dir)
-                ) {
+                $mime = $finfo->file($temp);
 
-                    error_log(
-                        "Destination image directory is unavailable."
-                    );
+                $expectedMime =
+                    $allowed[$info[2]]["mime"];
+
+                if ($mime !== $expectedMime) {
 
                     $error =
-                        "Image storage is unavailable.";
+                        "The uploaded file is not a supported image.";
 
                 } else {
 
-                    $filename =
-                        bin2hex(random_bytes(16))
-                        . "." . $allowed[$info[2]];
+                    // ==========================
+                    // SAVE VALIDATED IMAGE
+                    // ==========================
 
-                    $path = $upload_dir . $filename;
+                    $upload_dir =
+                        __DIR__ . "/../images/";
 
                     if (
-                        !move_uploaded_file($temp, $path)
+                        !is_dir($upload_dir) ||
+                        !is_writable($upload_dir)
                     ) {
 
+                        error_log(
+                            "Destination image directory is unavailable."
+                        );
+
                         $error =
-                            "Could not save the uploaded image.";
+                            "Image storage is unavailable.";
 
                     } else {
 
-                        $image_to_save = $filename;
+                        // Generate a safe random filename.
 
-                        $new_image_path = $path;
+                        $filename =
+                            bin2hex(random_bytes(16))
+                            . "."
+                            . $allowed[$info[2]]["extension"];
+
+                        $path =
+                            $upload_dir . $filename;
+
+                        if (file_exists($path)) {
+
+                            $error =
+                                "Unable to generate an image filename. Please try again.";
+
+                        } elseif (
+                            !move_uploaded_file(
+                                $temp,
+                                $path
+                            )
+                        ) {
+
+                            $error =
+                                "Could not save the uploaded image.";
+
+                        } else {
+
+                            $new_image_filename =
+                                $filename;
+
+                            $new_image_path =
+                                $path;
+                        }
                     }
                 }
             }
         }
 
-        // Update destination only after successful validation.
+        // ==================================
+        // UPDATE DESTINATION DATABASE RECORD
+        // ==================================
+
         if ($error === "") {
 
             try {
 
-                // Deliberately do NOT update is_active here.
-                // Existing latitude and longitude are also preserved.
+                // Only change the image column when a
+                // new image was successfully uploaded.
+                //
+                // Existing coordinates and destination
+                // status remain unchanged.
+
                 $update = $conn->prepare(
                     "UPDATE destinations
                      SET
                          name = :name,
                          state = :state,
                          description = :description,
-                         image = :image,
+                         image = COALESCE(:new_image, image),
                          category = :category,
                          estimated_cost = :estimated_cost,
                          daily_cost_per_person = :daily_cost_per_person,
@@ -489,7 +589,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                     ":description" => $description,
 
-                    ":image" => $image_to_save,
+                    ":new_image" => $new_image_filename,
 
                     ":category" =>
                         $category === ""
@@ -515,6 +615,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                 ]);
 
+                // Do not automatically delete old photos.
+                // They may be referenced by other records.
+
                 header(
                     "Location: destinations.php?updated=1",
                     true,
@@ -532,6 +635,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                 // Remove only the newly uploaded image
                 // if the database update failed.
+
                 if (
                     $new_image_path !== null &&
                     is_file($new_image_path) &&
@@ -549,6 +653,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         }
     }
 }
+
+// Prepare accessible image description.
+
+$image_alt = $has_current_image
+
+    ? $name
+
+    : "Destination photo unavailable: " . $name;
 ?>
 
 <!DOCTYPE html>
@@ -558,10 +670,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     <meta charset="UTF-8">
 
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
 
-    <title>Edit Destination - Bharat Explorer</title>
+    <title>
+        Edit Destination - Bharat Explorer
+    </title>
 
     <style>
 
@@ -630,14 +746,85 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             outline-offset: 1px;
         }
 
+        /* ==================================
+           DESTINATION IMAGE PREVIEW
+           ================================== */
+
         .preview {
             display: block;
             width: 100%;
-            max-height: 230px;
+            height: 230px;
             object-fit: cover;
             margin-top: 15px;
             border-radius: 8px;
+            background: #e7eff7;
         }
+
+        .preview.placeholder-image {
+            object-fit: contain;
+        }
+
+        .image-panel {
+            background: #f5f8fc;
+            padding: 16px;
+            border: 1px solid #dce5ef;
+            border-radius: 8px;
+            margin-top: 15px;
+        }
+
+        .image-panel h4 {
+            color: #173b63;
+            margin: 0 0 10px;
+        }
+
+        .image-notice {
+            background: #fff4df;
+            color: #854d0e;
+            padding: 12px;
+            border: 1px solid #f1d9ad;
+            border-radius: 6px;
+            margin-top: 12px;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .new-image-panel {
+            background: #edf7ef;
+            border: 1px solid #c6e6cb;
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 15px;
+        }
+
+        .new-image-panel h4 {
+            color: #176b35;
+            margin: 0;
+        }
+
+        .new-image-panel .preview {
+            object-fit: contain;
+        }
+
+        .image-message {
+            font-size: 13px;
+            line-height: 1.5;
+            margin-top: 10px;
+            color: #176b35;
+            overflow-wrap: anywhere;
+        }
+
+        .image-message.error {
+            color: #b42318;
+            text-align: left;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        /* ==================================
+           FORM INFORMATION
+           ================================== */
 
         .help {
             color: #555;
@@ -692,6 +879,16 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             background: #12578e;
         }
 
+        .clear-image {
+            background: #64748b;
+            margin-top: 12px;
+            font-size: 14px;
+        }
+
+        .clear-image:hover {
+            background: #475569;
+        }
+
         .back {
             background: #173b63;
         }
@@ -705,6 +902,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             text-align: center;
         }
 
+        /* ==================================
+           RESPONSIVE DESIGN
+           ================================== */
+
         @media (max-width: 650px) {
 
             .container {
@@ -712,6 +913,13 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 padding: 22px;
             }
 
+            .preview {
+                height: 190px;
+            }
+
+            header h1 {
+                font-size: 25px;
+            }
         }
 
     </style>
@@ -767,6 +975,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         action="edit_destination.php?id=<?= $id ?>"
         method="POST"
         enctype="multipart/form-data"
+        id="editDestinationForm"
     >
 
         <input
@@ -776,6 +985,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 $_SESSION["edit_destination_csrf"]
             ) ?>"
         >
+
+        <!-- Basic destination information -->
 
         <h3 class="section-heading">
 
@@ -825,6 +1036,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             maxlength="5000"
             required
         ><?= escapeHtml($description) ?></textarea>
+
+        <!-- Travel recommendation details -->
 
         <h3 class="section-heading">
 
@@ -969,65 +1182,128 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
         </div>
 
+        <!-- Destination image management -->
+
         <h3 class="section-heading">
 
             Destination Image
 
         </h3>
 
-        <?php if ($has_current_image): ?>
+        <div class="image-panel">
 
-            <p>
+            <h4 id="currentImageHeading">
 
-                <strong>Current Image</strong>
+                <?= $has_current_image
+                    ? "Current Destination Photo"
+                    : "Default Destination Placeholder" ?>
 
-            </p>
+            </h4>
 
             <img
-                class="preview"
-                src="../images/<?= escapeHtml(
-                    rawurlencode($current_image)
+                id="currentImage"
+
+                class="preview<?= $has_current_image
+                    ? ""
+                    : " placeholder-image" ?>"
+
+                src="<?= escapeHtml(
+                    $current_image_url
                 ) ?>"
-                alt="<?= escapeHtml($name) ?>"
+
+                alt="<?= escapeHtml(
+                    $image_alt
+                ) ?>"
+
+                data-destination-name="<?= escapeHtml(
+                    $name
+                ) ?>"
             >
 
-            <label for="image">
+            <div
+                class="image-notice"
+                id="imageNotice"
+                <?= $has_current_image ? "hidden" : "" ?>
+            >
 
-                Change Image (Optional)
+                No destination photo is currently available.
+                You can upload a photo or continue using
+                the default placeholder.
 
-            </label>
+            </div>
 
-        <?php else: ?>
+        </div>
 
-            <p class="help">
+        <label for="image">
 
-                No current image is available.
+            <?= $has_current_image
+                ? "Change Image (Optional)"
+                : "Upload Destination Photo (Optional)" ?>
 
-            </p>
-
-            <label for="image">
-
-                Destination Image (Required)
-
-            </label>
-
-        <?php endif; ?>
+        </label>
 
         <input
             id="image"
             type="file"
             name="image"
             accept=".jpg,.jpeg,.png,.webp"
-            <?= $has_current_image ? "" : "required" ?>
         >
 
         <p class="help">
 
-            JPG, PNG or WebP. Maximum size: 5 MB.
+            Supported formats: JPG, PNG and WebP.
+
+            Maximum file size: 5 MB.
+
+            Maximum dimensions: 8000 × 8000 pixels,
+            with a maximum total of 25 million pixels.
+
+        </p>
+
+        <p class="help">
+
+            Leave this field empty to keep the existing
+            photo or placeholder.
+
             If the form reports an error, select your
             new image again.
 
         </p>
+
+        <!-- Preview newly selected image -->
+
+        <div
+            class="new-image-panel"
+            id="newImagePanel"
+            hidden
+        >
+
+            <h4>New Image Preview</h4>
+
+            <img
+                id="newImagePreview"
+                class="preview"
+                alt="Selected destination image preview"
+            >
+
+            <button
+                type="button"
+                class="clear-image"
+                id="clearImageButton"
+            >
+
+                Remove Selected Image
+
+            </button>
+
+        </div>
+
+        <div
+            class="image-message"
+            id="imageMessage"
+            role="status"
+            aria-live="polite"
+        ></div>
 
         <button type="submit">
 
@@ -1044,6 +1320,300 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     </a>
 
 </main>
+
+<script>
+
+"use strict";
+
+// ==========================================
+// CURRENT IMAGE FALLBACK
+// ==========================================
+
+const placeholderImage =
+    "../assets/destination-placeholder.svg";
+
+const currentImage =
+    document.getElementById("currentImage");
+
+const currentImageHeading =
+    document.getElementById("currentImageHeading");
+
+const imageNotice =
+    document.getElementById("imageNotice");
+
+function applyCurrentImageFallback() {
+
+    // Prevent an infinite fallback loop.
+
+    if (
+        currentImage.getAttribute("src") ===
+        placeholderImage
+    ) {
+        return;
+    }
+
+    currentImage.classList.add(
+        "placeholder-image"
+    );
+
+    currentImage.alt =
+        "Destination photo unavailable: " +
+        (
+            currentImage.dataset.destinationName ||
+            "Destination"
+        );
+
+    currentImageHeading.textContent =
+        "Default Destination Placeholder";
+
+    imageNotice.hidden = false;
+
+    currentImage.src = placeholderImage;
+}
+
+currentImage.addEventListener(
+    "error",
+    applyCurrentImageFallback
+);
+
+// Handle an image that failed before
+// the JavaScript listener was attached.
+
+if (
+    currentImage.complete &&
+    currentImage.naturalWidth === 0
+) {
+
+    applyCurrentImageFallback();
+}
+
+// ==========================================
+// NEW IMAGE PREVIEW
+// ==========================================
+
+const imageInput =
+    document.getElementById("image");
+
+const newImagePanel =
+    document.getElementById("newImagePanel");
+
+const newImagePreview =
+    document.getElementById("newImagePreview");
+
+const clearImageButton =
+    document.getElementById("clearImageButton");
+
+const imageMessage =
+    document.getElementById("imageMessage");
+
+const maxFileSize =
+    5 * 1024 * 1024;
+
+const allowedTypes = [
+    "image/jpeg",
+    "image/png",
+    "image/webp"
+];
+
+let previewUrl = null;
+
+let previewVersion = 0;
+
+// Display image status messages.
+
+function setImageMessage(
+    message,
+    isError = false
+) {
+
+    imageMessage.textContent = message;
+
+    imageMessage.className = isError
+
+        ? "image-message error"
+
+        : "image-message";
+}
+
+// Release temporary browser image URL.
+
+function releasePreviewUrl() {
+
+    if (previewUrl !== null) {
+
+        URL.revokeObjectURL(previewUrl);
+
+        previewUrl = null;
+    }
+}
+
+// Clear the new image preview.
+
+function clearPreview() {
+
+    previewVersion++;
+
+    newImagePreview.onload = null;
+
+    newImagePreview.onerror = null;
+
+    newImagePreview.removeAttribute("src");
+
+    newImagePanel.hidden = true;
+
+    releasePreviewUrl();
+}
+
+// Reject an invalid selected file.
+
+function rejectSelectedImage(message) {
+
+    clearPreview();
+
+    imageInput.value = "";
+
+    setImageMessage(
+        message,
+        true
+    );
+}
+
+// ==========================================
+// VALIDATE AND PREVIEW SELECTED IMAGE
+// ==========================================
+
+imageInput.addEventListener(
+    "change",
+    () => {
+
+        clearPreview();
+
+        setImageMessage("");
+
+        const file = imageInput.files[0];
+
+        if (!file) {
+            return;
+        }
+
+        // Browser-level file type validation.
+
+        if (
+            file.type !== "" &&
+            !allowedTypes.includes(file.type)
+        ) {
+
+            rejectSelectedImage(
+                "Only JPG, PNG and WebP images are allowed."
+            );
+
+            return;
+        }
+
+        // Browser-level file size validation.
+
+        if (
+            file.size <= 0 ||
+            file.size > maxFileSize
+        ) {
+
+            rejectSelectedImage(
+                "Image must be 5 MB or smaller."
+            );
+
+            return;
+        }
+
+        const activeVersion =
+            previewVersion;
+
+        previewUrl =
+            URL.createObjectURL(file);
+
+        // Validate that the browser can load the image.
+
+        newImagePreview.onload = () => {
+
+            if (activeVersion !== previewVersion) {
+                return;
+            }
+
+            const width =
+                newImagePreview.naturalWidth;
+
+            const height =
+                newImagePreview.naturalHeight;
+
+            if (
+                width <= 0 ||
+                height <= 0 ||
+                width > 8000 ||
+                height > 8000 ||
+                width * height > 25000000
+            ) {
+
+                rejectSelectedImage(
+                    "Image dimensions are too large. Please select a smaller image."
+                );
+
+                return;
+            }
+
+            newImagePanel.hidden = false;
+
+            const sizeKB =
+                (file.size / 1024).toFixed(1);
+
+            setImageMessage(
+
+                "Selected image: " +
+
+                file.name +
+
+                " (" +
+
+                sizeKB +
+
+                " KB). Click Update Destination to save."
+
+            );
+        };
+
+        newImagePreview.onerror = () => {
+
+            if (activeVersion !== previewVersion) {
+                return;
+            }
+
+            rejectSelectedImage(
+                "The selected image could not be loaded. Please select a valid image."
+            );
+        };
+
+        newImagePreview.src = previewUrl;
+
+    }
+);
+
+// ==========================================
+// REMOVE SELECTED REPLACEMENT IMAGE
+// ==========================================
+
+clearImageButton.addEventListener(
+    "click",
+    () => {
+
+        imageInput.value = "";
+
+        clearPreview();
+
+        setImageMessage(
+            "Selected image removed. The existing photo or placeholder will be preserved."
+        );
+    }
+);
+
+</script>
 
 </body>
 

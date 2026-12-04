@@ -8,6 +8,7 @@ if (!isset($_SESSION["user_id"])) {
 }
 
 require_once __DIR__ . '/php/db_connection.php';
+require_once __DIR__ . '/php/image_helper.php';
 
 date_default_timezone_set('Asia/Kolkata');
 
@@ -466,9 +467,15 @@ try {
         }
 
         .card img {
+            display: block;
             width: 100%;
             height: 210px;
             object-fit: cover;
+            background: #e7eff7;
+        }
+
+        .card img.placeholder-image {
+            object-fit: contain;
         }
 
         .content {
@@ -913,17 +920,29 @@ try {
 
                 <article class="card">
 
-                    <?php if (!empty($trip["image"])): ?>
-                        <img
-                            src="images/<?= escapeHtml(
-                                rawurlencode((string) $trip["image"])
-                            ) ?>"
-                            alt="<?= escapeHtml(
-                                $trip["destination_name"]
-                            ) ?>"
-                            loading="lazy"
-                        >
-                    <?php endif; ?>
+                    <?php
+                    $imageUrl = getDestinationImage(
+                        $trip["image"] ?? null
+                    );
+
+                    $isPlaceholder = (
+                        $imageUrl === 'assets/destination-placeholder.svg'
+                    );
+
+                    $imageAlt = $isPlaceholder
+                        ? 'Destination photo unavailable: ' .
+                            $trip["destination_name"]
+                        : $trip["destination_name"];
+                    ?>
+
+                    <img
+                        src="<?= escapeHtml($imageUrl) ?>"
+                        alt="<?= escapeHtml($imageAlt) ?>"
+                        class="<?= $isPlaceholder
+                            ? 'placeholder-image'
+                            : 'destination-image' ?>"
+                        loading="lazy"
+                    >
 
                     <div class="content">
 

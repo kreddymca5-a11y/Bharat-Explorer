@@ -8,6 +8,7 @@ if (!isset($_SESSION["user_id"])) {
 }
 
 require_once __DIR__ . '/php/db_connection.php';
+require_once __DIR__ . '/php/image_helper.php';
 
 $user_id = (int) $_SESSION["user_id"];
 
@@ -43,7 +44,10 @@ unset($_SESSION["booking_message"]);
 // Do NOT filter by d.is_active here.
 // Existing bookings must remain visible when a destination is archived.
 try {
-    $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $conn->setAttribute(
+        PDO::ATTR_ERRMODE,
+        PDO::ERRMODE_EXCEPTION
+    );
 
     $stmt = $conn->prepare(
         "SELECT
@@ -71,13 +75,17 @@ try {
     error_log("Load my bookings: " . $e->getMessage());
 
     http_response_code(500);
-    exit("Unable to load your bookings. Please try again later.");
+
+    exit(
+        "Unable to load your bookings. Please try again later."
+    );
 }
 ?>
 
 <!DOCTYPE html>
 <html lang="en">
 <head>
+
     <meta charset="UTF-8">
 
     <meta
@@ -88,6 +96,7 @@ try {
     <title>My Bookings - Bharat Explorer</title>
 
     <style>
+
         * {
             box-sizing: border-box;
         }
@@ -137,6 +146,7 @@ try {
             width: 100%;
             height: 200px;
             object-fit: cover;
+            background: #e7eff7;
         }
 
         .content {
@@ -199,19 +209,26 @@ try {
         }
 
         @media (max-width: 600px) {
+
             .container {
                 margin: 20px auto;
                 padding: 15px;
             }
+
         }
+
     </style>
+
 </head>
 
 <body>
 
 <header>
+
     <h1>Bharat Explorer</h1>
+
     <p>My Travel Bookings</p>
+
 </header>
 
 <main class="container">
@@ -233,11 +250,13 @@ try {
     <?php if (empty($bookings)): ?>
 
         <div class="empty">
+
             <p>You have not made any bookings yet.</p>
 
             <a href="booking.php" class="back">
                 Book a Destination
             </a>
+
         </div>
 
     <?php else: ?>
@@ -247,23 +266,33 @@ try {
             <?php foreach ($bookings as $booking): ?>
 
                 <?php
+
                 $destination_is_active =
                     (int) $booking["destination_is_active"] === 1;
+
+                // Resolve the destination image safely.
+                // Missing or invalid images use the placeholder.
+                $imageUrl = getDestinationImage(
+                    $booking["image"] ?? null
+                );
+
+                $imageAlt = (
+                    $imageUrl === 'assets/destination-placeholder.svg'
+                )
+                    ? 'Destination photo unavailable: ' . $booking["name"]
+                    : $booking["name"];
+
                 ?>
 
                 <article class="card">
 
-                    <?php if (!empty($booking["image"])): ?>
+                    <!-- Destination image with fallback -->
 
-                        <img
-                            src="images/<?= escapeHtml(
-                                rawurlencode((string) $booking["image"])
-                            ) ?>"
-                            alt="<?= escapeHtml($booking["name"]) ?>"
-                            loading="lazy"
-                        >
-
-                    <?php endif; ?>
+                    <img
+                        src="<?= escapeHtml($imageUrl) ?>"
+                        alt="<?= escapeHtml($imageAlt) ?>"
+                        loading="lazy"
+                    >
 
                     <div class="content">
 
@@ -272,38 +301,57 @@ try {
                         </h3>
 
                         <!-- Archived destination notice -->
+
                         <?php if (!$destination_is_active): ?>
 
                             <div class="archive-notice">
-                                <strong>Destination unavailable:</strong>
+
+                                <strong>
+                                    Destination unavailable:
+                                </strong>
+
                                 This destination is currently archived.
                                 Your existing booking has been retained.
+
                             </div>
 
                         <?php endif; ?>
 
                         <p>
+
                             <strong>State:</strong>
+
                             <?= escapeHtml($booking["state"]) ?>
+
                         </p>
 
                         <p>
+
                             <strong>Travel Date:</strong>
+
                             <?= escapeHtml($booking["travel_date"]) ?>
+
                         </p>
 
                         <p>
+
                             <strong>Booking ID:</strong>
+
                             <?= (int) $booking["id"] ?>
+
                         </p>
 
                         <p>
+
                             <strong>Created:</strong>
+
                             <?= escapeHtml($booking["created_at"]) ?>
+
                         </p>
 
                         <!-- Users can still request cancellation
                              when a destination is archived. -->
+
                         <form
                             method="POST"
                             action="cancel_booking.php"
@@ -334,6 +382,7 @@ try {
                         </form>
 
                     </div>
+
                 </article>
 
             <?php endforeach; ?>

@@ -1,0 +1,23 @@
+# Bharat Explorer - Destination Image Protection
+# Apache 2.4+
+
+Options -Indexes -ExecCGI -MultiViews
+
+# Remove common script handlers
+RemoveHandler .php .php3 .php4 .php5 .php7 .php8 .phtml .phar .cgi .pl .py
+
+# Serve files using the default static-file handler
+SetHandler default-handler
+
+# Deny access by default
+Require all denied
+
+# Allow only approved image filenames
+<FilesMatch "(?i)^[a-z0-9_-]+\.(jpg|jpeg|png|webp)$">
+    Require all granted
+</FilesMatch>
+
+# Prevent browser MIME sniffing
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+</IfModule>
