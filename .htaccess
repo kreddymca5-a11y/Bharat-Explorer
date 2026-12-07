@@ -6,7 +6,7 @@ RewriteEngine On
 RewriteCond %{HTTPS} !=on
 RewriteRule ^ https://bharatexplorer.page.gd%{REQUEST_URI} [R=302,L]
 
-# Prevent direct web access to database connection files
-<FilesMatch "(?i)^db_connection\.php$">
+# Prevent direct web access to private configuration files
+<FilesMatch "(?i)^(db_connection|login_rate_limit\.private)\.php$">
     Require all denied
 </FilesMatch>
