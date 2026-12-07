@@ -18,6 +18,21 @@ function getLoginRateSecret(): string
 {
     $secret = getenv('LOGIN_RATE_LIMIT_SECRET');
 
+    // Production configuration fallback.
+    if ($secret === false) {
+
+        $configPath = __DIR__ . '/login_rate_limit.private.php';
+
+        if (is_file($configPath) && is_readable($configPath)) {
+
+            $config = require $configPath;
+
+            if (is_array($config)) {
+                $secret = $config['LOGIN_RATE_LIMIT_SECRET'] ?? null;
+            }
+        }
+    }
+
     if (
         !is_string($secret) ||
         preg_match('/\A[a-f0-9]{64}\z/', $secret) !== 1

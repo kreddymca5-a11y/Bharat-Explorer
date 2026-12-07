@@ -33,3 +33,6 @@ Thumbs.db
 # Allow Apache upload-directory security configuration
 !/images/.htaccess
 !/database/migrations/003_add_login_attempts.sql
+
+# Private production rate limiting configuration
+/php/login_rate_limit.private.php
