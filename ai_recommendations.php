@@ -1,71 +1,88 @@
 <?php
-
 declare(strict_types=1);
 
 require_once __DIR__ . '/php/session_security.php';
+
 startBharatSession();
 
-// Check user authentication
-if (!isset($_SESSION["user_id"])) {
+$userId = filter_var(
+    $_SESSION["user_id"] ?? null,
+    FILTER_VALIDATE_INT,
+    ["options" => ["min_range" => 1]]
+);
+
+if ($userId === false) {
     header("Location: login.php");
     exit;
 }
 
-// Database and recommendation engine
+header("Cache-Control: no-store");
+
 require_once __DIR__ . '/php/db_connection.php';
 require_once __DIR__ . '/php/recommendation_engine.php';
+require_once __DIR__ . '/php/image_helper.php';
 
-// Generate CSRF token
 if (empty($_SESSION["recommendation_csrf"])) {
     $_SESSION["recommendation_csrf"] =
         bin2hex(random_bytes(32));
 }
 
-// Escape HTML output
 function escapeHtml($value): string
 {
     return htmlspecialchars(
         (string) ($value ?? ''),
-        ENT_QUOTES,
+        ENT_QUOTES | ENT_SUBSTITUTE,
         'UTF-8'
     );
 }
 
-// Format currency
 function money($amount): string
 {
     return '₹' . number_format((float) $amount, 2);
 }
 
-// Available travel categories
-$categories = [
-    "Beach",
-    "Historical",
-    "Nature",
-    "Religious",
-    "Hill Station",
-    "Adventure",
-    "Wildlife"
+function postString(string $key): string
+{
+    $value = $_POST[$key] ?? "";
+
+    return is_string($value) ? trim($value) : "";
+}
+
+$categories = getRecommendationCategories();
+
+$months = [
+    0 => "Any month",
+    1 => "January",
+    2 => "February",
+    3 => "March",
+    4 => "April",
+    5 => "May",
+    6 => "June",
+    7 => "July",
+    8 => "August",
+    9 => "September",
+    10 => "October",
+    11 => "November",
+    12 => "December"
 ];
 
-// Default form values
 $budget = "10000";
 $days = "3";
 $travellers = "2";
-$interest = "Beach";
+$interests = ["Beach"];
+$travelMonth = 0;
+$personalize = false;
 
 $recommendations = [];
 $error = "";
 $submitted = false;
 
-// Process recommendation form
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     $submitted = true;
 
     $token = $_POST["csrf_token"] ?? "";
 
-    // Validate CSRF token
     if (
         !is_string($token) ||
         !hash_equals(
@@ -73,35 +90,74 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             $token
         )
     ) {
-
         http_response_code(403);
         $error = "Invalid request. Please try again.";
 
     } else {
 
-        // Get submitted values
-        $budget = is_string($_POST["budget"] ?? null)
-            ? trim($_POST["budget"]) : "";
+        $budget = postString("budget");
+        $days = postString("days");
+        $travellers = postString("travellers");
 
-        $days = is_string($_POST["days"] ?? null)
-            ? trim($_POST["days"]) : "";
+        $rawInterests = $_POST["interests"] ?? [];
+        $rawMonth = $_POST["travel_month"] ?? "";
+        $rawPersonalize = $_POST["personalize"] ?? null;
 
-        $travellers = is_string(
-            $_POST["travellers"] ?? null
-        ) ? trim($_POST["travellers"]) : "";
+        $interests = [];
 
-        $interest = is_string(
-            $_POST["interest"] ?? null
-        ) ? $_POST["interest"] : "";
+        $validInterests =
+            is_array($rawInterests) &&
+            count($rawInterests) >= 1 &&
+            count($rawInterests) <= count($categories);
 
-        // Validate budget
-        $validBudget = preg_match(
-            '/^\d{1,8}(\.\d{1,2})?$/D',
-            $budget
-        ) && (float) $budget >= 1
-          && (float) $budget <= 10000000;
+        if ($validInterests) {
+            foreach ($rawInterests as $interest) {
 
-        // Validate number of days
+                if (
+                    !is_string($interest) ||
+                    !in_array(
+                        $interest,
+                        $categories,
+                        true
+                    )
+                ) {
+                    $validInterests = false;
+                    break;
+                }
+
+                $interests[] = $interest;
+            }
+        }
+
+        $interests = array_values(
+            array_unique($interests)
+        );
+
+        $validMonth =
+            is_string($rawMonth) &&
+            preg_match(
+                '/\A(?:[0-9]|1[0-2])\z/',
+                $rawMonth
+            );
+
+        if ($validMonth) {
+            $travelMonth = (int) $rawMonth;
+        }
+
+        $validPersonalize =
+            $rawPersonalize === null ||
+            $rawPersonalize === "1";
+
+        $personalize = $rawPersonalize === "1";
+
+        $validBudget =
+            preg_match(
+                '/\A\d{1,8}(\.\d{1,2})?\z/',
+                $budget
+            ) &&
+            (float) $budget >= 1 &&
+            (float) $budget <= 10000000;
+
         $validDays = filter_var(
             $days,
             FILTER_VALIDATE_INT,
@@ -113,7 +169,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             ]
         );
 
-        // Validate number of travellers
         $validTravellers = filter_var(
             $travellers,
             FILTER_VALIDATE_INT,
@@ -127,8 +182,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
         if (!$validBudget) {
 
-            $error = "Enter a valid budget between "
-                . "₹1 and ₹1,00,00,000.";
+            $error = "Enter a budget between ₹1 and ₹1,00,00,000.";
 
         } elseif ($validDays === false) {
 
@@ -138,24 +192,32 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             $error = "Enter between 1 and 100 travellers.";
 
-        } elseif (
-            !in_array($interest, $categories, true)
-        ) {
+        } elseif (!$validInterests) {
 
-            $error = "Select a valid travel interest.";
+            $error = "Select at least one valid travel interest.";
+
+        } elseif (!$validMonth) {
+
+            $error = "Select a valid travel month.";
+
+        } elseif (!$validPersonalize) {
+
+            $error = "Invalid personalization preference.";
 
         } else {
 
             try {
 
-                // Get recommendations from engine
                 $recommendations =
-                    getTravelRecommendations(
+                    getAdvancedTravelRecommendations(
                         $conn,
                         (float) $budget,
                         (int) $days,
                         (int) $travellers,
-                        $interest
+                        $interests,
+                        $travelMonth,
+                        (int) $userId,
+                        $personalize
                     );
 
             } catch (InvalidArgumentException $e) {
@@ -170,14 +232,15 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     . "Please try again later.";
             }
         }
+
+        if ($error !== "") {
+            http_response_code(422);
+        }
     }
 }
-
 ?>
-
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
 
     <meta charset="UTF-8">
@@ -185,9 +248,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
 
-    <title>
-        AI Travel Recommendations - Bharat Explorer
-    </title>
+    <title>AI Travel Recommendations - Bharat Explorer</title>
 
     <style>
 
@@ -234,19 +295,27 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             margin-bottom: 20px;
         }
 
-        .back-button:hover {
+        .back-button:hover,
+        .submit-button:hover {
             background: #245787;
         }
 
-        .form-card {
+        .form-card,
+        .destination-card,
+        .empty {
             background: white;
-            padding: 28px;
             border-radius: 12px;
+            padding: 24px;
             box-shadow: 0 4px 15px rgba(0,0,0,0.08);
         }
 
-        .form-card h2 {
+        .form-card h2,
+        .results-heading,
+        .destination-card h3 {
             color: #173b63;
+        }
+
+        .form-card h2 {
             margin-top: 0;
         }
 
@@ -262,7 +331,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             margin-bottom: 9px;
         }
 
-        input, select {
+        input[type="number"],
+        select {
             width: 100%;
             padding: 13px;
             border: 1px solid #cbd5e1;
@@ -271,8 +341,51 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             background: white;
         }
 
-        input:focus, select:focus {
+        input:focus-visible,
+        select:focus-visible,
+        button:focus-visible,
+        a:focus-visible {
             outline: 2px solid #173b63;
+            outline-offset: 3px;
+        }
+
+        fieldset {
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 16px;
+            margin: 24px 0;
+            min-width: 0;
+        }
+
+        legend {
+            font-weight: bold;
+            color: #173b63;
+        }
+
+        .interest-grid {
+            display: grid;
+            grid-template-columns:
+                repeat(auto-fit, minmax(145px, 1fr));
+            gap: 12px;
+        }
+
+        .checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px;
+            background: #f2f5f9;
+            border-radius: 7px;
+            margin: 0;
+            cursor: pointer;
+            font-weight: normal;
+        }
+
+        input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            flex-shrink: 0;
+            accent-color: #173b63;
         }
 
         .submit-button {
@@ -288,15 +401,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             cursor: pointer;
         }
 
-        .submit-button:hover {
-            background: #245787;
-        }
-
         .note {
             color: #596779;
             font-size: 14px;
             line-height: 1.6;
-            margin-bottom: 0;
         }
 
         .error {
@@ -308,7 +416,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         }
 
         .results-heading {
-            color: #173b63;
             margin-top: 35px;
         }
 
@@ -320,11 +427,17 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         }
 
         .destination-card {
-            background: white;
-            border-radius: 12px;
-            padding: 24px;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
             border-top: 4px solid #173b63;
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .destination-image {
+            width: 100%;
+            height: 180px;
+            object-fit: cover;
+            border-radius: 8px;
+            margin: 12px 0;
         }
 
         .rank {
@@ -334,7 +447,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         }
 
         .destination-card h3 {
-            color: #173b63;
             font-size: 23px;
             margin: 12px 0;
         }
@@ -353,6 +465,20 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             color: #596779;
         }
 
+        .score-box {
+            background: #e8eff7;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 15px 0;
+        }
+
+        .score-value {
+            font-size: 30px;
+            font-weight: bold;
+            color: #173b63;
+            margin: 8px 0;
+        }
+
         .cost {
             font-size: 28px;
             font-weight: bold;
@@ -365,33 +491,67 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             font-weight: bold;
         }
 
-        .progress {
+        progress {
             width: 100%;
-            height: 10px;
-            background: #e2e8f0;
-            border-radius: 10px;
-            overflow: hidden;
+            height: 12px;
+            accent-color: #24965b;
         }
 
-        .progress-bar {
-            height: 100%;
-            background: #24965b;
-            border-radius: 10px;
+        .season {
+            padding: 10px;
+            border-radius: 7px;
+            background: #e8eff7;
+            color: #173b63;
+            font-weight: bold;
+        }
+
+        .season-best {
+            background: #eef7f0;
+            color: #24613a;
+        }
+
+        .season-outside {
+            background: #fff4dc;
+            color: #855800;
         }
 
         .reason {
             background: #eef7f0;
             color: #24613a;
-            padding: 12px;
+            padding: 14px;
             border-radius: 7px;
             font-size: 14px;
-            line-height: 1.5;
+            line-height: 1.6;
+        }
+
+        .reason ul {
+            padding-left: 20px;
+            margin-bottom: 0;
+        }
+
+        .score-details {
+            margin: 16px 0;
+            line-height: 1.7;
+            font-size: 14px;
+        }
+
+        .score-details summary {
+            cursor: pointer;
+            color: #173b63;
+            font-weight: bold;
+        }
+
+        .score-details dl {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 6px;
+        }
+
+        .score-details dd {
+            margin: 0;
         }
 
         .empty {
-            background: white;
-            padding: 30px;
-            border-radius: 12px;
             text-align: center;
             line-height: 1.6;
         }
@@ -403,23 +563,24 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             font-size: 14px;
         }
 
-        /* Mobile responsive design */
         @media (max-width: 600px) {
 
-            .form-grid {
-                grid-template-columns: 1fr;
-            }
-
-            .form-card {
-                padding: 20px;
-            }
-
+            .form-grid,
             .results-grid {
                 grid-template-columns: 1fr;
             }
 
+            .form-card,
+            .destination-card {
+                padding: 18px;
+            }
+
             header h1 {
                 font-size: 25px;
+            }
+
+            .container {
+                padding: 0 12px;
             }
         }
 
@@ -434,8 +595,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     <h1>✨ AI Travel Recommendations</h1>
 
     <p>
-        Discover destinations that match your
-        interests and travel budget.
+        Discover destinations that match your interests,
+        budget and preferred travel season.
     </p>
 
 </header>
@@ -502,6 +663,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                         name="days"
                         min="1"
                         max="365"
+                        step="1"
                         value="<?= escapeHtml($days) ?>"
                         required
                     >
@@ -520,9 +682,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                         name="travellers"
                         min="1"
                         max="100"
-                        value="<?= escapeHtml(
-                            $travellers
-                        ) ?>"
+                        step="1"
+                        value="<?= escapeHtml($travellers) ?>"
                         required
                     >
 
@@ -530,28 +691,24 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                 <div>
 
-                    <label for="interest">
-                        Travel Interest
+                    <label for="travel_month">
+                        Preferred Travel Month
                     </label>
 
                     <select
-                        id="interest"
-                        name="interest"
+                        id="travel_month"
+                        name="travel_month"
                         required
                     >
 
-                        <?php foreach (
-                            $categories as $category
-                        ): ?>
+                        <?php foreach ($months as $number => $name): ?>
 
                             <option
-                                value="<?= escapeHtml(
-                                    $category
-                                ) ?>"
-                                <?= $interest === $category
+                                value="<?= $number ?>"
+                                <?= $travelMonth === $number
                                     ? "selected" : "" ?>
                             >
-                                <?= escapeHtml($category) ?>
+                                <?= escapeHtml($name) ?>
                             </option>
 
                         <?php endforeach; ?>
@@ -562,18 +719,67 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             </div>
 
-            <button
-                type="submit"
-                class="submit-button"
-            >
+            <fieldset>
+
+                <legend>Select Travel Interests</legend>
+
+                <p class="note">
+                    Select one or more categories.
+                </p>
+
+                <div class="interest-grid">
+
+                    <?php foreach ($categories as $category): ?>
+
+                        <label class="checkbox-label">
+
+                            <input
+                                type="checkbox"
+                                name="interests[]"
+                                value="<?= escapeHtml($category) ?>"
+                                <?= in_array(
+                                    $category,
+                                    $interests,
+                                    true
+                                ) ? "checked" : "" ?>
+                            >
+
+                            <?= escapeHtml($category) ?>
+
+                        </label>
+
+                    <?php endforeach; ?>
+
+                </div>
+
+            </fieldset>
+
+            <label class="checkbox-label">
+
+                <input
+                    type="checkbox"
+                    name="personalize"
+                    value="1"
+                    <?= $personalize ? "checked" : "" ?>
+                >
+
+                Personalize using my saved favourites
+
+            </label>
+
+            <p class="note">
+                Optional: your saved favourite destinations
+                and categories can improve recommendation ranking.
+            </p>
+
+            <button type="submit" class="submit-button">
                 ✨ Get Recommendations
             </button>
 
             <p class="note">
-                Recommendations use destination categories
-                and estimated daily expenses per person.
-                Travel to and from the destination is
-                not included.
+                Estimates are based on daily expenses per person.
+                Travel to and from the destination is not included.
+                Seasonal matching uses your preferred month.
             </p>
 
         </form>
@@ -583,11 +789,24 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     <?php if ($submitted && $error === ""): ?>
 
         <h2 class="results-heading">
-
             Recommended Destinations
             (<?= count($recommendations) ?>)
-
         </h2>
+
+        <p class="note">
+
+            Travel month:
+            <strong>
+                <?= escapeHtml($months[$travelMonth]) ?>
+            </strong>
+
+            |
+            Personalization:
+            <strong>
+                <?= $personalize ? "Enabled" : "Disabled" ?>
+            </strong>
+
+        </p>
 
         <?php if (empty($recommendations)): ?>
 
@@ -599,7 +818,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     Try increasing your budget,
                     reducing the trip duration,
                     reducing the number of travellers,
-                    or selecting another interest.
+                    or selecting additional interests.
                 </p>
 
             </div>
@@ -608,34 +827,85 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             <div class="results-grid">
 
-                <?php foreach (
-                    $recommendations as $index => $item
-                ): ?>
+                <?php foreach ($recommendations as $index => $item): ?>
+
+                    <?php
+
+                    $score = max(
+                        0,
+                        min(
+                            100,
+                            (float) $item["recommendation_score"]
+                        )
+                    );
+
+                    $utilization = max(
+                        0,
+                        min(
+                            100,
+                            (float) $item["budget_utilization"]
+                        )
+                    );
+
+                    $seasonClass = "season";
+
+                    if ($item["season_status"] === "Best season") {
+
+                        $seasonClass .= " season-best";
+
+                    } elseif (
+                        $item["season_status"] === "Outside best season"
+                    ) {
+
+                        $seasonClass .= " season-outside";
+                    }
+
+                    ?>
 
                     <article class="destination-card">
 
                         <span class="rank">
-
-                            Recommendation
-                            #<?= $index + 1 ?>
-
+                            Recommendation #<?= $index + 1 ?>
                         </span>
+
+                        <img
+                            class="destination-image"
+                            src="<?= escapeHtml(
+                                getDestinationImage(
+                                    $item["image"] ?? null
+                                )
+                            ) ?>"
+                            alt="<?= escapeHtml($item["name"]) ?>"
+                            loading="lazy"
+                        >
 
                         <h3>
                             <?= escapeHtml($item["name"]) ?>
                         </h3>
 
                         <p>
-                            📍 <?= escapeHtml(
-                                $item["state"]
-                            ) ?>
+                            📍 <?= escapeHtml($item["state"]) ?>
                         </p>
 
                         <span class="category">
-                            <?= escapeHtml(
-                                $item["category"]
-                            ) ?>
+                            <?= escapeHtml($item["category"]) ?>
                         </span>
+
+                        <div class="score-box">
+
+                            <strong>Recommendation Score</strong>
+
+                            <div class="score-value">
+                                <?= number_format($score, 2) ?>/100
+                            </div>
+
+                            <progress
+                                max="100"
+                                value="<?= escapeHtml($score) ?>"
+                                aria-label="Recommendation score"
+                            ></progress>
+
+                        </div>
 
                         <p class="description">
                             <?= escapeHtml(
@@ -644,12 +914,32 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                         </p>
 
                         <p>
+
+                            <strong>Rating:</strong>
+
+                            <?php if ($item["average_rating"] !== null): ?>
+
+                                ⭐ <?= number_format(
+                                    (float) $item["average_rating"],
+                                    2
+                                ) ?>/5
+
+                                (<?= (int) $item["review_count"] ?>
+                                reviews)
+
+                            <?php else: ?>
+
+                                Not rated yet
+
+                            <?php endif; ?>
+
+                        </p>
+
+                        <p>
                             Daily cost per person:
 
                             <strong>
-                                <?= money(
-                                    $item["daily_cost"]
-                                ) ?>
+                                <?= money($item["daily_cost"]) ?>
                             </strong>
                         </p>
 
@@ -661,47 +951,18 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                         <p class="remaining">
                             Remaining budget:
-
-                            <?= money(
-                                $item["remaining_budget"]
-                            ) ?>
+                            <?= money($item["remaining_budget"]) ?>
                         </p>
 
-                        <div
-                            class="progress"
-                            role="progressbar"
+                        <progress
+                            max="100"
+                            value="<?= escapeHtml($utilization) ?>"
                             aria-label="Budget utilization"
-                            aria-valuemin="0"
-                            aria-valuemax="100"
-                            aria-valuenow="<?= escapeHtml(
-                                $item["budget_utilization"]
-                            ) ?>"
-                        >
-
-                            <div
-                                class="progress-bar"
-                                style="width: <?= escapeHtml(
-                                    max(
-                                        0,
-                                        min(
-                                            100,
-                                            (float)
-                                            $item[
-                                                "budget_utilization"
-                                            ]
-                                        )
-                                    )
-                                ) ?>%;"
-                            ></div>
-
-                        </div>
+                        ></progress>
 
                         <p>
                             Budget used:
-
-                            <?= escapeHtml(
-                                $item["budget_utilization"]
-                            ) ?>%
+                            <?= number_format($utilization, 2) ?>%
                         </p>
 
                         <p>
@@ -713,12 +974,77 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                             ) ?>
                         </p>
 
+                        <div class="<?= escapeHtml($seasonClass) ?>">
+
+                            <?= escapeHtml($item["season_status"]) ?>
+
+                        </div>
+
+                        <details class="score-details">
+
+                            <summary>View score breakdown</summary>
+
+                            <dl>
+
+                                <dt>Interest matching</dt>
+                                <dd>
+                                    <?= escapeHtml(
+                                        $item["interest_score"]
+                                    ) ?>/35
+                                </dd>
+
+                                <dt>Budget suitability</dt>
+                                <dd>
+                                    <?= escapeHtml(
+                                        $item["budget_score"]
+                                    ) ?>/30
+                                </dd>
+
+                                <dt>Seasonal suitability</dt>
+                                <dd>
+                                    <?= escapeHtml(
+                                        $item["season_score"]
+                                    ) ?>/25
+                                </dd>
+
+                                <dt>Review rating</dt>
+                                <dd>
+                                    <?= escapeHtml(
+                                        $item["rating_score"]
+                                    ) ?>/5
+                                </dd>
+
+                                <dt>Personal preference</dt>
+                                <dd>
+                                    <?= escapeHtml(
+                                        $item["preference_score"]
+                                    ) ?>/5
+                                </dd>
+
+                            </dl>
+
+                        </details>
+
                         <div class="reason">
 
-                            ✓ <?= escapeHtml(
-                                $item["recommendation_reason"]
-                                ?? "Matches your travel interest and budget."
-                            ) ?>
+                            <strong>
+                                Why we recommend this destination
+                            </strong>
+
+                            <ul>
+
+                                <?php foreach (
+                                    $item["recommendation_reasons"]
+                                    as $reason
+                                ): ?>
+
+                                    <li>
+                                        <?= escapeHtml($reason) ?>
+                                    </li>
+
+                                <?php endforeach; ?>
+
+                            </ul>
 
                         </div>
 
@@ -731,9 +1057,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         <?php endif; ?>
 
         <p class="note">
-            Costs are illustrative estimates, not live
-            travel prices. Recommendations are ranked
-            by lowest estimated expense.
+            Recommendations are ranked using a weighted,
+            rule-based scoring algorithm. Scores are not
+            probabilities or guarantees of travel suitability.
+            Costs are illustrative estimates, not live prices.
+            Check current weather, local conditions and travel
+            advisories before travelling.
         </p>
 
     <?php endif; ?>
@@ -748,5 +1077,4 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 </footer>
 
 </body>
-
 </html>

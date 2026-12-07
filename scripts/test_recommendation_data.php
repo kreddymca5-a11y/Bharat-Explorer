@@ -56,18 +56,26 @@ echo "BHARAT EXPLORER - DATA VALIDATION TESTS"
 
 echo str_repeat("=", 45) . PHP_EOL;
 
-// Record original sample data
+// Record original destination data
 $originalData = $conn->query("
     SELECT *
     FROM destinations
     ORDER BY id ASC
 ")->fetchAll(PDO::FETCH_ASSOC);
 
-if (count($originalData) !== 14) {
-    echo "ERROR: Expected 14 sample destinations."
+// Dynamically determine original destination count
+$originalCount = count($originalData);
+
+if ($originalCount === 0) {
+    echo "ERROR: No sample destinations found."
         . PHP_EOL;
     exit(1);
 }
+
+echo "Original destination count: "
+    . $originalCount . PHP_EOL;
+
+echo str_repeat("-", 45) . PHP_EOL;
 
 try {
 
@@ -170,7 +178,7 @@ try {
         ]);
     }
 
-    // Run recommendation engine
+    // Run original recommendation engine
     $results = getTravelRecommendations(
         $conn,
         10000,
@@ -184,37 +192,61 @@ try {
     // Test 1
     checkTest(
         "Archived destination excluded",
-        !in_array("Archived Beach Test", $names, true)
+        !in_array(
+            "Archived Beach Test",
+            $names,
+            true
+        )
     );
 
     // Test 2
     checkTest(
         "Missing daily cost excluded",
-        !in_array("Missing Cost Test", $names, true)
+        !in_array(
+            "Missing Cost Test",
+            $names,
+            true
+        )
     );
 
     // Test 3
     checkTest(
         "Zero daily cost excluded",
-        !in_array("Zero Cost Test", $names, true)
+        !in_array(
+            "Zero Cost Test",
+            $names,
+            true
+        )
     );
 
     // Test 4
     checkTest(
         "Negative daily cost excluded",
-        !in_array("Negative Cost Test", $names, true)
+        !in_array(
+            "Negative Cost Test",
+            $names,
+            true
+        )
     );
 
     // Test 5
     checkTest(
         "Missing category excluded",
-        !in_array("Missing Category Test", $names, true)
+        !in_array(
+            "Missing Category Test",
+            $names,
+            true
+        )
     );
 
     // Test 6
     checkTest(
         "Valid destination included",
-        in_array("Valid Beach Test", $names, true)
+        in_array(
+            "Valid Beach Test",
+            $names,
+            true
+        )
     );
 
     // Test 7
@@ -233,7 +265,11 @@ try {
     // Test 9
     checkTest(
         "High old cost does not prevent recommendation",
-        in_array("Valid Beach Test", $names, true)
+        in_array(
+            "Valid Beach Test",
+            $names,
+            true
+        )
     );
 
     // Test 10
@@ -249,7 +285,11 @@ try {
     // Test 11
     checkTest(
         "Missing old cost does not prevent recommendation",
-        in_array("Missing Old Cost Test", $names, true)
+        in_array(
+            "Missing Old Cost Test",
+            $names,
+            true
+        )
     );
 
     // Find the valid test destination
@@ -319,6 +359,7 @@ try {
 
     // Remove temporary test records
     if ($conn->inTransaction()) {
+
         $conn->rollBack();
 
         echo "Temporary test records rolled back."
@@ -333,17 +374,26 @@ $currentData = $conn->query("
     ORDER BY id ASC
 ")->fetchAll(PDO::FETCH_ASSOC);
 
-// Test 17
+// Test 17: Dynamic destination count verification
 checkTest(
-    "Original 14 destinations preserved",
-    count($currentData) === 14
+    "Original destination count preserved",
+    count($currentData) === $originalCount
 );
 
-// Test 18
+// Test 18: Verify all original values remain unchanged
 checkTest(
     "Original destination values unchanged",
     $currentData === $originalData
 );
+
+// Display destination counts
+echo str_repeat("-", 45) . PHP_EOL;
+
+echo "Destination count before testing: "
+    . $originalCount . PHP_EOL;
+
+echo "Destination count after testing: "
+    . count($currentData) . PHP_EOL;
 
 // Final test summary
 echo str_repeat("=", 45) . PHP_EOL;
@@ -353,10 +403,13 @@ echo "Passed: " . $passed . PHP_EOL;
 echo "Failed: " . $failed . PHP_EOL;
 
 if ($failed === 0) {
+
     echo "ALL DATA VALIDATION TESTS PASSED!"
         . PHP_EOL;
+
     exit(0);
 }
 
 echo "SOME TESTS FAILED!" . PHP_EOL;
+
 exit(1);
