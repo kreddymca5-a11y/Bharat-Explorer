@@ -164,7 +164,7 @@ declare(strict_types=1);
 
     <p>
         <strong>Last updated:</strong>
-        December 4, 2026
+        December 7, 2026
     </p>
 
     <div class="notice">
@@ -258,6 +258,33 @@ declare(strict_types=1);
         login credentials confidential.
     </p>
 
+    <p>
+        To help prevent unauthorized access and repeated
+        password guessing, Bharat Explorer monitors login
+        attempts for user and administrator accounts.
+    </p>
+
+    <p>
+        The application processes submitted email addresses
+        and client IP addresses to create keyed hash identifiers
+        for login rate limiting. The tracking table stores
+        these identifiers, attempt counts, account types,
+        tracking scopes and relevant timestamps.
+    </p>
+
+    <p>
+        These identifiers are used for security purposes
+        and are not considered fully anonymous information.
+        Passwords are not stored in the login attempt
+        tracking table.
+    </p>
+
+    <p>
+        Excessive login attempts may result in temporary
+        login restrictions to help protect accounts
+        and application services.
+    </p>
+
     <h2>5. Cookies and Browser Storage</h2>
 
     <p>
@@ -279,6 +306,18 @@ declare(strict_types=1);
     <p>
         The application's service worker is designed not to
         cache authenticated PHP pages or private account data.
+    </p>
+
+    <p>
+        Authentication session cookies use HttpOnly and
+        SameSite protections. Secure cookie protection is
+        applied when the application detects an HTTPS
+        connection.
+    </p>
+
+    <p>
+        Logging out through the application ends the
+        authenticated session and removes its session cookie.
     </p>
 
     <h2>6. Third-Party Services</h2>
@@ -419,6 +458,19 @@ declare(strict_types=1);
     <p>
         Backup copies may retain information for a period
         after changes or deletion.
+    </p>
+
+    <p>
+        Login attempt tracking records become eligible for
+        automatic removal when they have not been updated
+        for more than 24 hours and no active login
+        restriction remains.
+    </p>
+
+    <p>
+        Automatic cleanup runs periodically during login
+        activity. Records may therefore remain longer
+        when cleanup has not yet occurred.
     </p>
 
     <h2>11. User Privacy Choices</h2>

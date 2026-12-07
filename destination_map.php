@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once __DIR__ . '/php/session_security.php';
+startBharatSession();
 
 // Check user login.
 if (!isset($_SESSION["user_id"])) {

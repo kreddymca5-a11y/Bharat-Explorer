@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once __DIR__ . '/../php/session_security.php';
+startBharatSession();
 
 // Only administrators can access this page.
 if (!isset($_SESSION["admin_id"])) {
@@ -10,6 +11,21 @@ if (!isset($_SESSION["admin_id"])) {
 require_once __DIR__ . '/../php/db_connection.php';
 
 $admin_name = (string) ($_SESSION["admin_name"] ?? "Admin");
+
+// Prevent caching of authenticated dashboard content.
+header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+header("Pragma: no-cache");
+header("Expires: 0");
+
+// Generate a secure logout CSRF token.
+if (
+    !isset($_SESSION["logout_csrf_token"]) ||
+    !is_string($_SESSION["logout_csrf_token"]) ||
+    strlen($_SESSION["logout_csrf_token"]) !== 64
+) {
+    $_SESSION["logout_csrf_token"] = bin2hex(random_bytes(32));
+}
+
 
 try {
     $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
@@ -152,6 +168,24 @@ try {
                 grid-template-columns: 1fr;
             }
         }
+
+        .admin-logout-button {
+            background: #dc3545;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font: inherit;
+        }
+
+        .admin-logout-button:hover {
+            background: #b02a37;
+        }
+
+        .admin-logout-button:focus-visible {
+            outline: 3px solid #173b63;
+            outline-offset: 3px;
+        }
+
     </style>
 </head>
 
@@ -182,6 +216,27 @@ try {
         <a href="destinations.php" class="button">
             Manage Destinations
         </a>
+
+        <form method="POST" action="../logout.php">
+
+            <input
+                type="hidden"
+                name="csrf_token"
+                value="<?= htmlspecialchars(
+                    $_SESSION['logout_csrf_token'],
+                    ENT_QUOTES | ENT_SUBSTITUTE,
+                    'UTF-8'
+                ) ?>"
+            >
+
+            <button
+                type="submit"
+                class="button admin-logout-button"
+            >
+                Logout
+            </button>
+
+        </form>
     </nav>
 
     <!-- Dashboard statistics -->

@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once __DIR__ . '/php/session_security.php';
+startBharatSession();
 
 // Allow only logged-in users.
 if (!isset($_SESSION["user_id"])) {
