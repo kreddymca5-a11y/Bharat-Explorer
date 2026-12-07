@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once __DIR__ . '/php/session_security.php';
+startBharatSession();
 
 // Only logged-in users can book.
 if (!isset($_SESSION["user_id"])) {

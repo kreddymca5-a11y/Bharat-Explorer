@@ -2,7 +2,8 @@
 
 declare(strict_types=1);
 
-session_start();
+require_once __DIR__ . '/php/session_security.php';
+startBharatSession();
 
 // Redirect users who are not logged in.
 if (!isset($_SESSION['user_id'])) {
@@ -16,6 +17,21 @@ $user_name = $_SESSION['user_name'] ?? 'Traveler';
 if ($user_id < 1) {
     header('Location: login.php');
     exit;
+}
+
+
+// Prevent caching of authenticated dashboard content.
+header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+header("Pragma: no-cache");
+header("Expires: 0");
+
+// Generate a secure logout CSRF token.
+if (
+    !isset($_SESSION["logout_csrf_token"]) ||
+    !is_string($_SESSION["logout_csrf_token"]) ||
+    strlen($_SESSION["logout_csrf_token"]) !== 64
+) {
+    $_SESSION["logout_csrf_token"] = bin2hex(random_bytes(32));
 }
 
 // Safely display HTML content.
@@ -1146,14 +1162,23 @@ $cards = [
 
     <div class="logout-section">
 
-        <a
-            href="logout.php"
-            class="button logout-button"
-        >
+        <form method="POST" action="logout.php">
 
-            Logout
+            <input
+                type="hidden"
+                name="csrf_token"
+                value="<?= escapeHtml($_SESSION['logout_csrf_token']) ?>"
+            >
 
-        </a>
+            <button
+                type="submit"
+                class="button logout-button"
+                style="border: none; cursor: pointer; font: inherit;"
+            >
+                Logout
+            </button>
+
+        </form>
 
     </div>
 

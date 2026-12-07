@@ -1,11 +1,44 @@
 <?php
-session_start();
+require_once __DIR__ . '/php/session_security.php';
+startBharatSession();
 
 require_once __DIR__ . '/php/db_connection.php';
+require_once __DIR__ . '/php/login_rate_limiter.php';
+
+// Prevent caching of the login page.
+header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+header("Pragma: no-cache");
+header("Expires: 0");
 
 $error = "";
 
+// Generate a secure login CSRF token.
+if (
+    !isset($_SESSION["login_csrf_token"]) ||
+    !is_string($_SESSION["login_csrf_token"]) ||
+    strlen($_SESSION["login_csrf_token"]) !== 64
+) {
+    $_SESSION["login_csrf_token"] = bin2hex(random_bytes(32));
+}
+
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
+
+    $submittedToken = $_POST["csrf_token"] ?? null;
+
+    if (
+        !is_string($submittedToken) ||
+        !hash_equals(
+            $_SESSION["login_csrf_token"],
+            $submittedToken
+        )
+    ) {
+        http_response_code(403);
+
+        exit(
+            "Invalid or expired login request. " .
+            "Please reopen the login page and try again."
+        );
+    }
 
     $email_input = $_POST["email"] ?? "";
     $password_input = $_POST["password"] ?? "";
@@ -27,6 +60,20 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             $error = "Please enter your email and password.";
 
+        } elseif (
+            strlen($email) > 150 ||
+            !filter_var($email, FILTER_VALIDATE_EMAIL)
+        ) {
+
+            $error = "Please enter a valid email address.";
+
+        } elseif (
+            strlen($password) > 72 ||
+            strpos($password, "\0") !== false
+        ) {
+
+            $error = "Invalid email or password.";
+
         } else {
 
             try {
@@ -45,9 +92,52 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                 $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
+                // Use the canonical stored account identity.
+                $rateEmail = $user
+                    ? (string) $user["email"]
+                    : $email;
+
+                $clientIp = getLoginClientIp();
+
+                // Occasionally remove expired tracking records.
+                maybeCleanupLoginAttempts($conn);
+
+                $rateResult = reserveLoginAttempt(
+                    $conn,
+                    'user',
+                    $rateEmail,
+                    $clientIp
+                );
+
+                if (!$rateResult['allowed']) {
+
+                    http_response_code(429);
+
+                    header(
+                        "Retry-After: " .
+                        max(1, (int) $rateResult['retry_after'])
+                    );
+
+                    exit(
+                        "Too many login attempts. " .
+                        "Please try again later."
+                    );
+                }
+
+                // Perform password verification even when
+                // the submitted account does not exist.
+                $passwordHash = $user
+                    ? (string) $user["password"]
+                    : '$2y$12$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
+
+                $passwordValid = password_verify(
+                    $password,
+                    $passwordHash
+                );
+
                 if (
                     $user &&
-                    password_verify($password, $user["password"])
+                    $passwordValid
                 ) {
 
                     /*
@@ -59,6 +149,15 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                      *
                      * Do this only after verifying the password.
                      */
+
+                    // Clear only unchanged account counters.
+                    clearSuccessfulLoginAttempts(
+                        $conn,
+                        'user',
+                        $rateEmail,
+                        $clientIp,
+                        $rateResult['reservation']
+                    );
 
                     $_SESSION = [];
 
@@ -87,7 +186,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                 }
 
-            } catch (PDOException $e) {
+            } catch (Throwable $e) {
+
+                http_response_code(503);
 
                 error_log(
                     "User login error: " . $e->getMessage()
@@ -413,6 +514,16 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         <?php endif; ?>
 
         <form method="POST" action="login.php">
+
+            <input
+                type="hidden"
+                name="csrf_token"
+                value="<?= htmlspecialchars(
+                    $_SESSION["login_csrf_token"],
+                    ENT_QUOTES | ENT_SUBSTITUTE,
+                    "UTF-8"
+                ) ?>"
+            >
 
             <label for="email">
                 Email Address

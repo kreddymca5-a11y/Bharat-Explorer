@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once __DIR__ . '/php/session_security.php';
+startBharatSession();
 
 // Send users who are already logged in to their dashboard.
 if (isset($_SESSION["user_id"])) {
