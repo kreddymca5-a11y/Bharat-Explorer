@@ -56,11 +56,74 @@ try {
         href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
         rel="stylesheet"
     >
+
+    <style>
+
+        body {
+            background: #f2f5f9;
+        }
+
+        .back-button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 12px 20px;
+            background: #173b63;
+            color: #ffffff;
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 600;
+            border-radius: 8px;
+            transition: background 0.2s;
+        }
+
+        .back-button:hover {
+            background: #12558b;
+            color: #ffffff;
+        }
+
+        .back-button:focus-visible {
+            outline: 3px solid #1769aa;
+            outline-offset: 4px;
+        }
+
+        @media (max-width: 576px) {
+
+            .back-button {
+                width: 100%;
+            }
+
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            .back-button {
+                transition: none;
+            }
+
+        }
+
+    </style>
+
 </head>
 
 <body class="bg-light">
 
 <main class="container py-5">
+
+    <!-- Dashboard navigation -->
+    <nav class="mb-4" aria-label="Page navigation">
+
+        <a
+            href="../dashboard.php"
+            class="back-button"
+        >
+            <span aria-hidden="true">&larr;</span>
+            Back to Dashboard
+        </a>
+
+    </nav>
 
     <h1 class="text-center mb-4">
         Explore Hotels in India
