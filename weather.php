@@ -497,7 +497,7 @@ if ($selected_id === false) {
 
         <p class="muted">
             Choose a destination to analyze current
-            weather and the upcoming seven-day forecast.
+            weather and the upcoming seven-day forecast. Selected destination coordinates are sent to Open-Meteo to retrieve weather information.
         </p>
 
         <label for="destination">
@@ -640,7 +640,7 @@ if ($selected_id === false) {
 
                 <div class="weather-card">
                     <div class="icon">🌧️</div>
-                    <h3>Maximum Rain Probability Today</h3>
+                    <h3>Hourly Precipitation Probability</h3>
                     <p id="rainChance">--</p>
                 </div>
 
@@ -1577,6 +1577,38 @@ function renderBestTravelDays(forecast) {
 }
 
 
+function getHourlyRainProbability(hourly, currentTime) {
+
+    if (
+        !hourly ||
+        !Array.isArray(hourly.time) ||
+        !Array.isArray(hourly.precipitation_probability) ||
+        typeof currentTime !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(currentTime)
+    ) {
+        return null;
+    }
+
+    const hour = currentTime.slice(0, 13) + ":00";
+
+    const index = hourly.time.indexOf(hour);
+
+    if (index < 0) {
+        return null;
+    }
+
+    const probability =
+        hourly.precipitation_probability[index];
+
+    return (
+        typeof probability === "number" &&
+        Number.isFinite(probability) &&
+        probability >= 0 &&
+        probability <= 100
+    ) ? probability : null;
+
+}
+
 // Fetch and analyze live weather.
 
 async function getWeather() {
@@ -1672,6 +1704,8 @@ async function getWeather() {
                 "weather_code," +
                 "wind_speed_10m",
 
+            hourly: "precipitation_probability",
+
             daily:
 
                 "weather_code," +
@@ -1744,11 +1778,7 @@ async function getWeather() {
 
             humidity: current.relative_humidity_2m,
 
-            rainProbability: dailyValue(
-                daily,
-                "precipitation_probability_max",
-                0
-            ),
+            rainProbability: getHourlyRainProbability(data.hourly, current.time),
 
             windSpeed: current.wind_speed_10m,
 
