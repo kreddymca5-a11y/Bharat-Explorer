@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/budget_engine.php';
+require_once __DIR__ . '/recommendation_engine.php';
+
 /* =========================================
    BHARAT EXPLORER
    INTELLIGENT ITINERARY ENGINE
@@ -54,6 +57,99 @@ function getItineraryInterests(): array
 
 
 /* =========================================
+   SUPPORTED TRAVEL MONTHS
+========================================= */
+
+function getItineraryMonths(): array
+{
+    return [
+        0 => 'Any month',
+        1 => 'January',
+        2 => 'February',
+        3 => 'March',
+        4 => 'April',
+        5 => 'May',
+        6 => 'June',
+        7 => 'July',
+        8 => 'August',
+        9 => 'September',
+        10 => 'October',
+        11 => 'November',
+        12 => 'December'
+    ];
+}
+
+
+/* =========================================
+   NORMALIZE MULTIPLE TRAVEL INTERESTS
+========================================= */
+
+function normalizeItineraryInterests(
+    string|array $interests
+): array {
+
+    if (is_string($interests)) {
+        $interests = [$interests];
+    }
+
+    if (
+        count($interests) < 1 ||
+        count($interests) > count(getItineraryInterests())
+    ) {
+        throw new InvalidArgumentException(
+            'Please select valid travel interests.'
+        );
+    }
+
+    $allowedInterests = getItineraryInterests();
+
+    $normalized = [];
+
+    foreach ($interests as $interest) {
+
+        if (
+            !is_string($interest) ||
+            !in_array(
+                $interest,
+                $allowedInterests,
+                true
+            )
+        ) {
+            throw new InvalidArgumentException(
+                'Invalid travel interest.'
+            );
+        }
+
+        $normalized[] = $interest;
+    }
+
+
+    /* Remove duplicate interests */
+
+    $normalized = array_values(
+        array_unique($normalized)
+    );
+
+
+    /* All Interests cannot be combined
+       with specific interests */
+
+    if (in_array('Any', $normalized, true)) {
+
+        if (count($normalized) > 1) {
+            throw new InvalidArgumentException(
+                'Select All Interests or specific interests, not both.'
+            );
+        }
+
+        return ['Any'];
+    }
+
+    return $normalized;
+}
+
+
+/* =========================================
    FETCH ACTIVE DESTINATION ACTIVITIES
 ========================================= */
 
@@ -97,10 +193,14 @@ function selectItineraryActivity(
     array $activities,
     array $usedActivities,
     string $time,
-    string $interest,
+    string|array $interest,
     int $travellers,
     int $remainingActivityBudget
 ): ?array {
+
+    $selectedInterests = normalizeItineraryInterests(
+        $interest
+    );
 
     $bestActivity = null;
 
@@ -110,11 +210,13 @@ function selectItineraryActivity(
 
         $id = (int)$activity['id'];
 
+
         /* Prevent repeated activities */
 
         if (isset($usedActivities[$id])) {
             continue;
         }
+
 
         /* Match preferred visiting time */
 
@@ -125,6 +227,7 @@ function selectItineraryActivity(
             continue;
         }
 
+
         /* Limit activities to three hours per slot */
 
         $duration = (int)$activity['duration_minutes'];
@@ -133,11 +236,13 @@ function selectItineraryActivity(
             continue;
         }
 
+
         /* Calculate activity cost */
 
         $costPerPerson = itineraryCostToPaise(
             $activity['estimated_cost_per_person']
         );
+
 
         /* Unknown prices are not treated as free */
 
@@ -147,24 +252,44 @@ function selectItineraryActivity(
 
         $totalCost = $costPerPerson * $travellers;
 
+
         /* Check available activity budget */
 
         if ($totalCost > $remainingActivityBudget) {
             continue;
         }
 
+
         /* Calculate recommendation score */
 
         $score = (int)$activity['priority'] * 10;
 
+
+        /* Check whether activity matches
+           selected travel interests */
+
+        $matchesInterest = (
+
+            !in_array(
+                'Any',
+                $selectedInterests,
+                true
+            ) &&
+
+            in_array(
+                $activity['category'],
+                $selectedInterests,
+                true
+            )
+        );
+
+
         /* Reward matching travel interests */
 
-        if (
-            $interest !== 'Any' &&
-            $activity['category'] === $interest
-        ) {
+        if ($matchesInterest) {
             $score += 100;
         }
+
 
         /* Reward exact visiting time */
 
@@ -172,11 +297,13 @@ function selectItineraryActivity(
             $score += 20;
         }
 
-        /* Reward affordable activities */
+
+        /* Reward free activities */
 
         if ($totalCost === 0) {
             $score += 10;
         }
+
 
         /* Select highest-scoring activity */
 
@@ -185,15 +312,31 @@ function selectItineraryActivity(
             $bestScore = $score;
 
             $bestActivity = [
+
                 'id' => $id,
 
                 'name' => $activity['activity_name'],
 
-                'category' => $activity['category'],
+                'description' =>
+                    $activity['description'] ?? '',
+
+                'category' =>
+                    $activity['category'],
+
+                'preferred_time' =>
+                    $activity['preferred_time'],
+
+                'scheduled_time' => $time,
 
                 'duration_minutes' => $duration,
 
+                'cost_per_person_paise' =>
+                    $costPerPerson,
+
                 'cost_paise' => $totalCost,
+
+                'matches_interest' =>
+                    $matchesInterest,
 
                 'score' => $score
             ];
@@ -257,7 +400,8 @@ function generateIntelligentItinerary(
     int $days,
     int $travellers,
     int $budgetPaise,
-    string $interest = 'Any'
+    string|array $interest = 'Any',
+    int $travelMonth = 0
 ): array {
 
     /* Validate destination */
@@ -268,6 +412,7 @@ function generateIntelligentItinerary(
         );
     }
 
+
     /* Validate duration */
 
     if ($days < 1 || $days > 15) {
@@ -276,6 +421,7 @@ function generateIntelligentItinerary(
         );
     }
 
+
     /* Validate travellers */
 
     if ($travellers < 1 || $travellers > 100) {
@@ -283,6 +429,7 @@ function generateIntelligentItinerary(
             'Travellers must be between 1 and 100.'
         );
     }
+
 
     /* Validate budget */
 
@@ -295,19 +442,29 @@ function generateIntelligentItinerary(
         );
     }
 
-    /* Validate interest */
 
-    if (
-        !in_array(
-            $interest,
-            getItineraryInterests(),
-            true
-        )
-    ) {
+    /* Validate and normalize travel interests */
+
+    $selectedInterests = normalizeItineraryInterests(
+        $interest
+    );
+
+
+    /* Validate preferred travel month */
+
+    if ($travelMonth < 0 || $travelMonth > 12) {
+
         throw new InvalidArgumentException(
-            'Invalid travel interest.'
+            'Invalid travel month.'
         );
     }
+
+
+    /* Get selected month name */
+
+    $months = getItineraryMonths();
+
+    $travelMonthName = $months[$travelMonth];
 
 
     /* =====================================
@@ -320,6 +477,7 @@ function generateIntelligentItinerary(
             name,
             state,
             category,
+            best_season,
             daily_cost_per_person
          FROM destinations
          WHERE id = :id
@@ -341,6 +499,23 @@ function generateIntelligentItinerary(
 
 
     /* =====================================
+       SEASONAL TRAVEL SUITABILITY
+
+       Reuse the recommendation engine.
+       Seasonal suitability applies to the
+       destination, not individual activities.
+    ===================================== */
+
+    $bestSeason = $destination['best_season'] ?? null;
+
+    $seasonInformation =
+        calculateRecommendationSeasonScore(
+            $bestSeason,
+            $travelMonth
+        );
+
+
+    /* =====================================
        FETCH AVAILABLE ACTIVITIES
     ===================================== */
 
@@ -351,14 +526,15 @@ function generateIntelligentItinerary(
 
 
     /* =====================================
-       ACTIVITY BUDGET
-       Reserve 15% for sightseeing
+       SMART ACTIVITY BUDGET
     ===================================== */
 
-    $activityBudget = intdiv(
-        $budgetPaise * 15,
-        100
+    $budgetAllocation = allocateSmartBudget(
+        $budgetPaise
     );
+
+    $activityBudget =
+        $budgetAllocation['sightseeing'];
 
     $remainingActivityBudget = $activityBudget;
 
@@ -367,6 +543,10 @@ function generateIntelligentItinerary(
     $itinerary = [];
 
     $totalActivityCost = 0;
+
+    $totalActivityDuration = 0;
+
+    $matchedActivities = 0;
 
     $flexibleSlots = 0;
 
@@ -385,41 +565,89 @@ function generateIntelligentItinerary(
 
         $dailyActivities = [];
 
+        $dailyActivityDetails = [];
+
         $dailyActivityCost = 0;
+
+        $dailyActivityDuration = 0;
 
         $isFlexible = false;
 
+
+        /* Generate morning, afternoon
+           and evening activities */
+
         foreach ($timeSlots as $time) {
+
+            $slot = strtolower($time);
 
             $activity = selectItineraryActivity(
                 $activities,
                 $usedActivities,
                 $time,
-                $interest,
+                $selectedInterests,
                 $travellers,
                 $remainingActivityBudget
             );
 
             if ($activity !== null) {
 
+                /* Mark activity as used */
+
                 $usedActivities[$activity['id']] = true;
 
-                $dailyActivities[strtolower($time)] =
+
+                /* Preserve existing activity name */
+
+                $dailyActivities[$slot] =
                     $activity['name'];
+
+
+                /* Store detailed activity information */
+
+                $dailyActivityDetails[$slot] =
+                    $activity;
+
+
+                /* Update daily activity cost */
 
                 $dailyActivityCost +=
                     $activity['cost_paise'];
 
+
+                /* Update daily activity duration */
+
+                $dailyActivityDuration +=
+                    $activity['duration_minutes'];
+
+
+                /* Update remaining activity budget */
+
                 $remainingActivityBudget -=
                     $activity['cost_paise'];
 
+
+                /* Count interest-matched activities */
+
+                if ($activity['matches_interest']) {
+                    $matchedActivities++;
+                }
+
             } else {
 
-                $dailyActivities[strtolower($time)] =
+                /* Add flexible activity suggestion */
+
+                $dailyActivities[$slot] =
                     getFlexibleItineraryActivity(
                         $time,
                         $day
                     );
+
+
+                /* Flexible activities have unknown
+                   costs and durations */
+
+                $dailyActivityDetails[$slot] = null;
 
                 $isFlexible = true;
 
@@ -427,21 +655,43 @@ function generateIntelligentItinerary(
             }
         }
 
+
+        /* Update total activity cost */
+
         $totalActivityCost += $dailyActivityCost;
+
+
+        /* Update total planned activity duration */
+
+        $totalActivityDuration +=
+            $dailyActivityDuration;
+
+
+        /* Store generated travel day */
 
         $itinerary[] = [
 
             'day' => $day,
 
-            'morning' => $dailyActivities['morning'],
+            'morning' =>
+                $dailyActivities['morning'],
 
-            'afternoon' => $dailyActivities['afternoon'],
+            'afternoon' =>
+                $dailyActivities['afternoon'],
 
-            'evening' => $dailyActivities['evening'],
+            'evening' =>
+                $dailyActivities['evening'],
 
             'flexible' => $isFlexible,
 
-            'activity_cost_paise' => $dailyActivityCost
+            'activity_cost_paise' =>
+                $dailyActivityCost,
+
+            'activity_duration_minutes' =>
+                $dailyActivityDuration,
+
+            'activity_details' =>
+                $dailyActivityDetails
         ];
     }
 
@@ -469,39 +719,90 @@ function generateIntelligentItinerary(
 
     return [
 
+        /* Destination information */
+
         'destination_id' => $destinationId,
 
-        'destination_name' => $destination['name'],
+        'destination_name' =>
+            $destination['name'],
 
         'state' => $destination['state'],
+
+        'destination_category' =>
+            $destination['category'],
+
+
+        /* Travel information */
 
         'days' => $days,
 
         'travellers' => $travellers,
 
-        'interest' => $interest,
+        'interest' =>
+            implode(', ', $selectedInterests),
+
+        'interests' => $selectedInterests,
+
+
+        /* Seasonal information */
+
+        'travel_month' => $travelMonth,
+
+        'travel_month_name' => $travelMonthName,
+
+        'best_season' => $bestSeason,
+
+        'season_score' =>
+            $seasonInformation['score'],
+
+        'season_status' =>
+            $seasonInformation['status'],
+
+        'season_reason' =>
+            $seasonInformation['reason'],
+
+
+        /* Budget information */
 
         'budget_paise' => $budgetPaise,
 
-        'estimated_trip_cost_paise' => $estimatedTripCost,
+        'estimated_trip_cost_paise' =>
+            $estimatedTripCost,
 
         'estimated_trip_within_budget' =>
             $estimatedTripCost === null
                 ? null
                 : $estimatedTripCost <= $budgetPaise,
 
-        'activity_budget_paise' => $activityBudget,
+        'activity_budget_paise' =>
+            $activityBudget,
 
-        'total_activity_cost_paise' => $totalActivityCost,
+        'total_activity_cost_paise' =>
+            $totalActivityCost,
 
         'remaining_activity_budget_paise' =>
             $remainingActivityBudget,
 
-        'available_activities' => count($activities),
 
-        'selected_activities' => count($usedActivities),
+        /* Activity statistics */
 
-        'flexible_slots' => $flexibleSlots,
+        'available_activities' =>
+            count($activities),
+
+        'selected_activities' =>
+            count($usedActivities),
+
+        'matched_activities' =>
+            $matchedActivities,
+
+        'total_activity_duration_minutes' =>
+            $totalActivityDuration,
+
+        'flexible_slots' =>
+            $flexibleSlots,
+
+
+        /* Complete day-by-day itinerary */
 
         'itinerary' => $itinerary
     ];
