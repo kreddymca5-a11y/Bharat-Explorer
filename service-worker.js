@@ -16,7 +16,7 @@
 
 const CACHE_PREFIX = "bharat-explorer-offline-";
 
-const CACHE_VERSION = "v3";
+const CACHE_VERSION = "v4";
 
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 
@@ -58,7 +58,40 @@ self.addEventListener("install", (event) => {
                 })
             );
 
-            await cache.addAll(requests);
+            for (const request of requests) {
+
+                const response = await fetch(request, {
+                    redirect: "error"
+                });
+
+                const contentType =
+                    response.headers.get("Content-Type") || "";
+
+                if (
+                    !response.ok ||
+                    response.redirected ||
+                    response.url !== OFFLINE_URL ||
+                    !contentType.toLowerCase().includes("text/html")
+                ) {
+                    throw new Error(
+                        "Invalid offline page response."
+                    );
+                }
+
+                const html = await response.clone().text();
+
+                if (
+                    !html.includes('id="connectionStatus"') ||
+                    !html.includes('id="retryButton"')
+                ) {
+                    throw new Error(
+                        "Offline page validation failed."
+                    );
+                }
+
+                await cache.put(request, response);
+
+            }
 
             console.log(
                 "[Bharat Explorer] Offline cache installed."
