@@ -12,6 +12,7 @@
     let waitingWorker = null;
     let updateRequested = false;
     let refreshing = false;
+    let updateTimer = null;
 
     const installButton =
         document.getElementById("pwaInstallButton");
@@ -322,6 +323,28 @@
 
                 updateRequested = true;
 
+                clearTimeout(updateTimer);
+
+                updateTimer = setTimeout(() => {
+
+                    if (!updateRequested || refreshing) {
+                        return;
+                    }
+
+                    clearTimeout(updateTimer);
+                    updateRequested = false;
+
+                    updateButton.disabled = false;
+
+                    updateButton.textContent =
+                        "Update Application";
+
+                    showStatus(
+                        "Update is taking longer than expected. Please refresh or try again."
+                    );
+
+                }, 15000);
+
                 updateButton.disabled = true;
 
                 updateButton.textContent =
@@ -339,6 +362,7 @@
 
                 } catch (error) {
 
+                    clearTimeout(updateTimer);
                     updateRequested = false;
 
                     updateButton.disabled = false;
@@ -427,6 +451,7 @@
 
                 if (updateRequested) {
 
+                    clearTimeout(updateTimer);
                     refreshing = true;
 
                     window.location.reload();
@@ -448,6 +473,52 @@
 
 
     // ==========================================
+
+    // Network connection indicator.
+
+    const connectionIndicator =
+        document.createElement("p");
+
+    connectionIndicator.className = "pwa-status";
+
+    connectionIndicator.setAttribute("role", "status");
+
+    connectionIndicator.setAttribute(
+        "aria-live", "polite"
+    );
+
+    function updateNetworkStatus() {
+
+        connectionIndicator.textContent =
+            navigator.onLine
+                ? "Network available"
+                : "Offline - reconnect to access live features.";
+
+        connectionIndicator.style.color =
+            navigator.onLine
+                ? "#146c43"
+                : "#b45309";
+
+    }
+
+    if (panel) {
+
+        panel.appendChild(connectionIndicator);
+
+        updateNetworkStatus();
+
+        window.addEventListener(
+            "online",
+            updateNetworkStatus
+        );
+
+        window.addEventListener(
+            "offline",
+            updateNetworkStatus
+        );
+
+    }
+
     // 10. INITIALIZE PWA
     // ==========================================
 
